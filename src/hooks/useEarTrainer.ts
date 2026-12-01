@@ -368,7 +368,7 @@ export function useEarTrainer() {
       if (isRunningRef.current) {
         startNextQuestion();
       }
-    }, 1500);
+    }, 100);
   };
 
   const replayQuestion = useCallback(async () => {
