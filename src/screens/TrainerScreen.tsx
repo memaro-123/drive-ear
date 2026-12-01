@@ -1,9 +1,18 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  TextInput,
+  useWindowDimensions
+} from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEarTrainer } from '../hooks/useEarTrainer';
 import { INTERVALS } from '../constants/intervals';
 import { CHORDS, INVERSION_LABELS } from '../constants/chords';
+import { colors, fonts } from '../theme';
 
 /** Intervals above the root (offset in semitones), mirroring the interval drill options. */
 const BASE_OPTIONS: { label: string; off: number }[] = [
@@ -37,23 +46,33 @@ const OFFSET_LABELS: Record<number, string> = Object.fromEntries([
   ...EXT_OPTIONS.map((o) => [o.off, o.label])
 ]);
 
-const STATE_LABEL: Record<string, string> = {
-  IDLE: 'READY',
-  PLAYING_NOTES: 'PLAYING',
-  LISTENING: 'LISTENING',
-  PROCESSING: 'SCORING',
-  FEEDBACK: 'RESULT',
-  COOLDOWN: 'NEXT UP'
+const STATE_TITLE: Record<string, string> = {
+  IDLE: 'Ready when you are',
+  PLAYING_NOTES: 'Playing',
+  LISTENING: 'Listening',
+  PROCESSING: 'Scoring',
+  FEEDBACK: 'Result',
+  COOLDOWN: 'Next up'
 };
 
-const STATE_EMOJI: Record<string, string> = {
-  IDLE: '🎛️',
-  PLAYING_NOTES: '🎵',
-  LISTENING: '👂',
-  PROCESSING: '⏳',
-  FEEDBACK: '🔊',
-  COOLDOWN: '⏭️'
+const STATE_HINT: Record<string, string> = {
+  IDLE: 'Pick a drill, press start, and answer out loud. Your eyes stay on the road.',
+  PLAYING_NOTES: 'Listen closely to the notes.',
+  LISTENING: 'Say your answer, or tap it below.',
+  PROCESSING: 'Checking your answer.',
+  FEEDBACK: 'Here is what was played.',
+  COOLDOWN: 'Another one is coming up.'
 };
+
+const CYCLE: { key: string; label: string }[] = [
+  { key: 'PLAYING_NOTES', label: 'Play' },
+  { key: 'LISTENING', label: 'Listen' },
+  { key: 'PROCESSING', label: 'Score' },
+  { key: 'FEEDBACK', label: 'Result' },
+  { key: 'COOLDOWN', label: 'Next' }
+];
+
+const WIDE_BREAKPOINT = 880;
 
 export const TrainerScreen: React.FC = () => {
   useKeepAwake();
@@ -79,6 +98,8 @@ export const TrainerScreen: React.FC = () => {
     stopSession,
     submitManualAnswer
   } = useEarTrainer();
+  const { width } = useWindowDimensions();
+  const isWide = width >= WIDE_BREAKPOINT;
   const [showSettings, setShowSettings] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [builderName, setBuilderName] = useState('');
@@ -86,6 +107,7 @@ export const TrainerScreen: React.FC = () => {
 
   const isRunning = state !== 'IDLE';
   const isChordDrill = exerciseMode === 'CHORDS';
+  const activeStep = CYCLE.findIndex((step) => step.key === state);
 
   const chordPool = enabledChords.length > 0 ? CHORDS.filter((c) => enabledChords.includes(c.id)) : CHORDS;
   const enabledCustoms = customChords.filter((c) => enabledChords.includes(c.id));
@@ -108,9 +130,7 @@ export const TrainerScreen: React.FC = () => {
   const builderValid = builderName.trim().length > 0 && builderOffsets.length >= 1;
 
   const toggleBuilderOffset = (off: number) => {
-    setBuilderOffsets((prev) =>
-      prev.includes(off) ? prev.filter((o) => o !== off) : [...prev, off]
-    );
+    setBuilderOffsets((prev) => (prev.includes(off) ? prev.filter((o) => o !== off) : [...prev, off]));
   };
 
   const saveCustomChord = () => {
@@ -121,377 +141,528 @@ export const TrainerScreen: React.FC = () => {
     setBuilderOpen(false);
   };
 
-  return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-      <View style={styles.app}>
-        {/* Header */}
-        <Text style={styles.title}>EAR TRAINER</Text>
-        <View style={styles.scoreRow}>
-          <View style={styles.scoreChip}>
-            <Text style={styles.scoreChipLabel}>SCORE</Text>
-            <Text style={styles.scoreChipValue}>{score.correct}/{score.total}</Text>
-          </View>
-          <View style={styles.scoreChip}>
-            <Text style={styles.scoreChipLabel}>ACCURACY</Text>
-            <Text style={styles.scoreChipValue}>{accuracy}%</Text>
-          </View>
-          <View style={styles.scoreChip}>
-            <Text style={styles.scoreChipLabel}>DRILL</Text>
-            <Text style={styles.scoreChipValue}>{isChordDrill ? 'CHORDS' : 'INTERVALS'}</Text>
-          </View>
-        </View>
+  const header = (
+    <View style={styles.header}>
+      <Text style={styles.wordmark}>
+        Drive<Text style={styles.wordmarkAccent}>Ear</Text>
+      </Text>
+      <Text style={styles.eyebrow}>Hands-free ear training</Text>
+    </View>
+  );
 
-        {/* Status card */}
-        <View style={styles.statusCard}>
-          <View style={[styles.indicatorCircle, state === 'FEEDBACK' && styles.indicatorCircleFeedback]}>
-            <Text style={styles.indicatorSymbol}>{STATE_EMOJI[state] ?? '👂'}</Text>
-          </View>
-          <Text style={styles.statusLabel}>{STATE_LABEL[state] ?? state}</Text>
-          {state === 'FEEDBACK' && currentQuestion && (
-            <View style={styles.answerPill}>
-              <Text style={styles.answerText}>{feedbackLine}</Text>
+  const stats = (
+    <View style={styles.statRow}>
+      <View style={styles.stat}>
+        <Text style={styles.statLabel}>Score</Text>
+        <Text style={styles.statValue}>
+          {score.correct}
+          <Text style={styles.statValueMuted}>/{score.total}</Text>
+        </Text>
+      </View>
+      <View style={[styles.stat, styles.statDivider]}>
+        <Text style={styles.statLabel}>Accuracy</Text>
+        <Text style={styles.statValue}>
+          {accuracy}
+          <Text style={styles.statValueMuted}>%</Text>
+        </Text>
+      </View>
+      <View style={[styles.stat, styles.statDivider]}>
+        <Text style={styles.statLabel}>Drill</Text>
+        <Text style={[styles.statValue, styles.statValueSmall]} numberOfLines={1}>
+          {isChordDrill ? 'Chords' : 'Intervals'}
+        </Text>
+      </View>
+    </View>
+  );
+
+  const status = (
+    <View style={styles.statusBlock} accessibilityLiveRegion="polite">
+      <Text style={styles.label}>Status</Text>
+      <Text style={styles.statusTitle}>{STATE_TITLE[state] ?? state}</Text>
+      <Text style={styles.statusHint}>{STATE_HINT[state] ?? ''}</Text>
+
+      {state === 'FEEDBACK' && currentQuestion && (
+        <View style={styles.answerBlock}>
+          <Text style={styles.label}>Answer</Text>
+          <Text style={styles.answerText}>{feedbackLine}</Text>
+        </View>
+      )}
+
+      <View style={styles.cycle} accessibilityLabel={`Step ${activeStep + 1} of ${CYCLE.length}`}>
+        {CYCLE.map((step, index) => {
+          const isActive = index === activeStep;
+          const isDone = activeStep > index;
+          return (
+            <View key={step.key} style={styles.cycleStep}>
+              <View style={[styles.cycleBar, isDone && styles.cycleBarDone, isActive && styles.cycleBarActive]} />
+              <Text style={[styles.cycleLabel, isActive && styles.cycleLabelActive]}>{step.label}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+
+  const drillSetup = !isRunning && (
+    <View style={styles.section}>
+      <Text style={styles.label}>Drill mode</Text>
+      <View style={styles.segmentGroup} accessibilityRole="radiogroup">
+        {(['INTERVALS', 'CHORDS'] as const).map((mode) => {
+          const selected = exerciseMode === mode;
+          return (
+            <TouchableOpacity
+              key={mode}
+              style={[styles.segment, selected && styles.segmentActive]}
+              activeOpacity={0.8}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              onPress={() => setExerciseMode(mode)}
+            >
+              <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                {mode === 'INTERVALS' ? 'Intervals' : 'Chords'}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {isChordDrill && (
+        <View style={styles.settingsWrap}>
+          <TouchableOpacity
+            style={styles.disclosure}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showSettings }}
+            onPress={() => setShowSettings((s) => !s)}
+          >
+            <Text style={styles.disclosureText}>Chord settings</Text>
+            <Text style={styles.disclosureMark}>{showSettings ? '−' : '+'}</Text>
+          </TouchableOpacity>
+
+          {showSettings && (
+            <View style={styles.settingsBody}>
+              <View style={styles.subhead}>
+                <Text style={styles.label}>Chords</Text>
+                <Text style={styles.count}>
+                  {enabledChords.length}/{CHORDS.length + customChords.length}
+                </Text>
+              </View>
+              <View style={styles.grid}>
+                {CHORDS.map((chord) => {
+                  const on = enabledChords.includes(chord.id);
+                  return (
+                    <TouchableOpacity
+                      key={chord.id}
+                      style={[styles.toggle, styles.toggleThird, on && styles.toggleOn]}
+                      activeOpacity={0.7}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      onPress={() => toggleChord(chord.id)}
+                    >
+                      <Text style={[styles.toggleText, on && styles.toggleTextOn]} numberOfLines={1}>
+                        {chord.shortLabel}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.label}>Inversions</Text>
+              <View style={styles.invRow}>
+                {INVERSION_LABELS.map((label, index) => {
+                  const inv = index as 0 | 1 | 2 | 3;
+                  const on = enabledInversions.includes(inv);
+                  return (
+                    <TouchableOpacity
+                      key={label}
+                      style={[styles.toggle, styles.invToggle, on && styles.toggleOn]}
+                      activeOpacity={0.7}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      onPress={() => toggleInversion(inv)}
+                    >
+                      <Text style={[styles.toggleText, on && styles.toggleTextOn]}>{label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={styles.hint}>3rd inversion applies to seventh chords only.</Text>
+
+              <View style={styles.subhead}>
+                <Text style={styles.label}>Custom chords</Text>
+                <Text style={styles.count}>{customChords.length}</Text>
+              </View>
+
+              {customChords.map((custom) => {
+                const on = enabledChords.includes(custom.id);
+                return (
+                  <View key={custom.id} style={[styles.customRow, on && styles.customRowOn]}>
+                    <TouchableOpacity
+                      style={styles.customMeta}
+                      activeOpacity={0.7}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      onPress={() => toggleChord(custom.id)}
+                    >
+                      <Text style={styles.customName} numberOfLines={1}>
+                        {custom.name}
+                      </Text>
+                      <Text style={styles.customNotes} numberOfLines={1}>
+                        {custom.offsets.map((o) => OFFSET_LABELS[o] ?? o).join(' · ')}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${custom.name}`}
+                      onPress={() => removeCustomChord(custom.id)}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <Text style={styles.removeText}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+              {!builderOpen && customChords.length > 0 && (
+                <Text style={styles.hint}>Tap a custom chord to include or exclude it from the drill.</Text>
+              )}
+
+              {builderOpen ? (
+                <View style={styles.builder}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Name this chord, e.g. My Stack"
+                    placeholderTextColor={colors.faint}
+                    value={builderName}
+                    onChangeText={setBuilderName}
+                    maxLength={24}
+                    accessibilityLabel="Custom chord name"
+                  />
+                  <Text style={styles.label}>Intervals above root</Text>
+                  <View style={styles.grid}>
+                    <View style={[styles.toggle, styles.toggleQuarter, styles.toggleLocked]}>
+                      <Text style={[styles.toggleText, styles.toggleTextOn]}>R</Text>
+                    </View>
+                    {BASE_OPTIONS.map((option) => {
+                      const on = builderOffsets.includes(option.off);
+                      return (
+                        <TouchableOpacity
+                          key={option.off}
+                          onPress={() => toggleBuilderOffset(option.off)}
+                          activeOpacity={0.7}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: on }}
+                          style={[styles.toggle, styles.toggleQuarter, on && styles.toggleOn]}
+                        >
+                          <Text style={[styles.toggleText, on && styles.toggleTextOn]}>{option.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={styles.label}>Extensions up to the 13th</Text>
+                  <View style={styles.grid}>
+                    {EXT_OPTIONS.map((option) => {
+                      const on = builderOffsets.includes(option.off);
+                      return (
+                        <TouchableOpacity
+                          key={option.off}
+                          onPress={() => toggleBuilderOffset(option.off)}
+                          activeOpacity={0.7}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: on }}
+                          style={[styles.toggle, styles.toggleQuarter, on && styles.toggleOn]}
+                        >
+                          <Text style={[styles.toggleText, on && styles.toggleTextOn]}>{option.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={styles.hint}>The root (R) is always included.</Text>
+                  <View style={styles.builderRow}>
+                    <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.7} onPress={() => setBuilderOpen(false)}>
+                      <Text style={styles.ghostBtnText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.solidBtn, !builderValid && styles.solidBtnDisabled]}
+                      activeOpacity={0.8}
+                      disabled={!builderValid}
+                      accessibilityState={{ disabled: !builderValid }}
+                      onPress={saveCustomChord}
+                    >
+                      <Text style={styles.solidBtnText}>Save chord</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.7} onPress={() => setBuilderOpen(true)}>
+                  <Text style={styles.ghostBtnText}>+ Add custom chord</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
         </View>
+      )}
+    </View>
+  );
 
-        {/* Drill mode + settings — only while idle */}
-        {!isRunning && (
-          <View style={styles.card}>
-            <Text style={styles.sectionLabel}>DRILL MODE</Text>
-            <View style={styles.segmentGroup}>
-              {(['INTERVALS', 'CHORDS'] as const).map((mode) => (
-                <TouchableOpacity
-                  key={mode}
-                  style={[styles.segment, exerciseMode === mode && styles.segmentActive]}
-                  activeOpacity={0.8}
-                  onPress={() => setExerciseMode(mode)}
-                >
-                  <Text style={[styles.segmentText, exerciseMode === mode && styles.segmentTextActive]}>{mode}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {isChordDrill && (
-              <View>
-                <TouchableOpacity
-                  style={styles.settingsToggle}
-                  activeOpacity={0.8}
-                  onPress={() => setShowSettings((s) => !s)}
-                >
-                  <Text style={styles.settingsToggleText}>
-                    {showSettings ? '▾  CHORD SETTINGS' : '▸  CHORD SETTINGS'}
-                  </Text>
-                </TouchableOpacity>
-                {showSettings && (
-                  <ScrollView style={styles.settingsPanel} contentContainerStyle={styles.settingsContent} nestedScrollEnabled>
-                    <Text style={styles.settingsHeading}>CHORDS ({enabledChords.length}/{CHORDS.length + customChords.length})</Text>
-                    <View style={styles.grid}>
-                      {CHORDS.map((chord) => (
-                        <TouchableOpacity
-                          key={chord.id}
-                          style={{
-                            ...styles.toggleBtn,
-                            ...styles.gridToggle,
-                            ...(enabledChords.includes(chord.id) ? styles.toggleBtnOn : styles.toggleBtnOff)
-                          }}
-                          activeOpacity={0.7}
-                          onPress={() => toggleChord(chord.id)}
-                        >
-                          <Text style={[styles.toggleBtnText, enabledChords.includes(chord.id) && styles.toggleBtnTextOn]} numberOfLines={1}>
-                            {chord.shortLabel}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <Text style={styles.settingsHeading}>INVERSIONS</Text>
-                    <View style={styles.invRow}>
-                      {INVERSION_LABELS.map((label, index) => (
-                        <TouchableOpacity
-                          key={label}
-                          style={{
-                            ...styles.toggleBtn,
-                            ...styles.invBtn,
-                            ...(enabledInversions.includes(index as 0 | 1 | 2 | 3) ? styles.toggleBtnOn : styles.toggleBtnOff)
-                          }}
-                          activeOpacity={0.7}
-                          onPress={() => toggleInversion(index as 0 | 1 | 2 | 3)}
-                        >
-                          <Text style={[styles.toggleBtnText, enabledInversions.includes(index as 0 | 1 | 2 | 3) && styles.toggleBtnTextOn]}>
-                            {label}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <Text style={styles.settingsHint}>3rd inversion applies to seventh chords only</Text>
-
-                    {/* Custom chords */}
-                    <Text style={styles.settingsHeading}>CUSTOM CHORDS ({customChords.length})</Text>
-                    <TouchableOpacity
-                      style={styles.addCustomBtn}
-                      activeOpacity={0.8}
-                      onPress={() => setBuilderOpen((o) => !o)}
-                    >
-                      <Text style={styles.addCustomBtnText}>{builderOpen ? '×  CLOSE BUILDER' : '＋  ADD CUSTOM CHORD'}</Text>
-                    </TouchableOpacity>
-
-                    {builderOpen && (
-                      <View style={styles.builder}>
-                        <TextInput
-                          style={styles.builderInput}
-                          placeholder="Name this chord (e.g. 'My Stack')"
-                          placeholderTextColor="#5b7089"
-                          value={builderName}
-                          onChangeText={setBuilderName}
-                          maxLength={24}
-                        />
-                        <Text style={styles.builderHeading}>INTERVALS ABOVE ROOT — ROOT (R) IS ALWAYS INCLUDED</Text>
-                        <View style={styles.grid}>
-                          <TouchableOpacity style={{ ...styles.toggleBtn, ...styles.gridToggle, ...styles.toggleBtnOn }} activeOpacity={1}>
-                            <Text style={[styles.toggleBtnText, styles.toggleBtnTextOn]}>R</Text>
-                          </TouchableOpacity>
-                          {BASE_OPTIONS.map((option) => {
-                            const on = builderOffsets.includes(option.off);
-                            return (
-                              <TouchableOpacity
-                                key={option.off}
-                                onPress={() => toggleBuilderOffset(option.off)}
-                                activeOpacity={0.7}
-                                style={{ ...styles.toggleBtn, ...styles.gridToggle, ...(on ? styles.toggleBtnOn : styles.toggleBtnOff) }}
-                              >
-                                <Text style={[styles.toggleBtnText, on && styles.toggleBtnTextOn]}>{option.label}</Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-                        <Text style={styles.builderHeading}>EXTENSIONS — ADD NOTES UP TO THE 13TH</Text>
-                        <View style={styles.grid}>
-                          {EXT_OPTIONS.map((option) => {
-                            const on = builderOffsets.includes(option.off);
-                            return (
-                              <TouchableOpacity
-                                key={option.off}
-                                onPress={() => toggleBuilderOffset(option.off)}
-                                activeOpacity={0.7}
-                                style={{ ...styles.toggleBtn, ...styles.gridToggle, ...(on ? styles.toggleBtnOn : styles.toggleBtnOff) }}
-                              >
-                                <Text style={[styles.toggleBtnText, on && styles.toggleBtnTextOn]}>{option.label}</Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-                        <View style={styles.builderRow}>
-                          <TouchableOpacity style={styles.cancelBtn} activeOpacity={0.8} onPress={() => setBuilderOpen(false)}>
-                            <Text style={styles.cancelBtnText}>CANCEL</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[styles.saveBtn, !builderValid && styles.saveBtnDim]}
-                            activeOpacity={0.8}
-                            disabled={!builderValid}
-                            onPress={saveCustomChord}
-                          >
-                            <Text style={styles.saveBtnText}>SAVE CHORD</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    )}
-
-                    {customChords.map((custom) => (
-                      <View key={custom.id} style={[styles.customRow, enabledChords.includes(custom.id) && styles.customRowOn]}>
-                        <TouchableOpacity
-                          style={styles.customMeta}
-                          activeOpacity={0.8}
-                          onPress={() => toggleChord(custom.id)}
-                        >
-                          <Text style={styles.customName} numberOfLines={1}>{custom.name}</Text>
-                          <Text style={styles.customNotes} numberOfLines={1}>
-                            {custom.offsets.map((o) => OFFSET_LABELS[o] ?? o).join(' · ')}
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          activeOpacity={0.7}
-                          onPress={() => removeCustomChord(custom.id)}
-                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                        >
-                          <Text style={styles.customDelete}>✕</Text>
-                        </TouchableOpacity>
-                      </View>
-                    ))}
-                    {builderOpen === false && customChords.length > 0 && (
-                      <Text style={styles.settingsHint}>Tap a custom chord to enable/disable it in the drill</Text>
-                    )}
-                  </ScrollView>
-                )}
-              </View>
-            )}
-          </View>
-        )}
-
-        {/* Playback mode selector */}
-        {isRunning && state !== 'FEEDBACK' && state !== 'PROCESSING' && (
-          <View style={styles.card}>
-            <Text style={styles.sectionLabel}>PLAYBACK</Text>
-            <View style={styles.segmentGroup}>
-              {(['ASCENDING', 'SIMULTANEOUS'] as const).map((mode) => (
-                <TouchableOpacity
-                  key={mode}
-                  style={[styles.segment, playbackMode === mode && styles.segmentActive]}
-                  activeOpacity={0.8}
-                  onPress={() => setPlaybackMode(mode)}
-                >
-                  <Text style={[styles.segmentText, playbackMode === mode && styles.segmentTextActive]}>
-                    {mode === 'ASCENDING' ? 'NOTES ASCENDING' : 'SIMULTANEOUS'}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        )}
-
-        {/* Manual answer buttons */}
-        {isRunning && state === 'LISTENING' && (
-          <View style={styles.card}>
-            <TouchableOpacity style={styles.replayBtn} activeOpacity={0.8} onPress={replayQuestion}>
-              <Text style={styles.replayBtnText}>🔁  HEAR IT AGAIN</Text>
+  const playback = isRunning && state !== 'FEEDBACK' && state !== 'PROCESSING' && (
+    <View style={styles.section}>
+      <Text style={styles.label}>Playback</Text>
+      <View style={styles.segmentGroup} accessibilityRole="radiogroup">
+        {(['ASCENDING', 'SIMULTANEOUS'] as const).map((mode) => {
+          const selected = playbackMode === mode;
+          return (
+            <TouchableOpacity
+              key={mode}
+              style={[styles.segment, selected && styles.segmentActive]}
+              activeOpacity={0.8}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              onPress={() => setPlaybackMode(mode)}
+            >
+              <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                {mode === 'ASCENDING' ? 'Ascending' : 'Together'}
+              </Text>
             </TouchableOpacity>
-            {(transcribedText !== '' || voiceNotice !== '') && (
-              <View style={styles.voicePill}>
-                <Text style={styles.voiceText} numberOfLines={1}>
-                  {transcribedText || `🎙️ ${voiceNotice}`}
-                </Text>
-              </View>
-            )}
-            <Text style={styles.sectionLabel}>{isChordDrill ? 'PICK THE CHORD' : 'PICK THE INTERVAL'}</Text>
-            <View style={styles.grid}>
-              {answerOptions.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={styles.choiceBtn}
-                  activeOpacity={0.6}
-                  onPress={() => submitManualAnswer({ id: item.id, aliases: [] })}
-                >
-                  <Text style={styles.choiceBtnText} numberOfLines={2}>
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        )}
+          );
+        })}
+      </View>
+    </View>
+  );
 
-        {/* Main action */}
-        <TouchableOpacity
-          style={[styles.mainButton, isRunning ? styles.mainButtonStop : styles.mainButtonStart]}
-          onPress={isRunning ? stopSession : startSession}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.mainButtonText}>{isRunning ? '◼  STOP SESSION' : '▶  START DRIVING MODE'}</Text>
+  const answers = isRunning && state === 'LISTENING' && (
+    <View style={styles.section}>
+      <View style={styles.subhead}>
+        <Text style={styles.label}>{isChordDrill ? 'Pick the chord' : 'Pick the interval'}</Text>
+        <TouchableOpacity activeOpacity={0.7} accessibilityRole="button" onPress={replayQuestion}>
+          <Text style={styles.linkText}>Hear it again</Text>
         </TouchableOpacity>
+      </View>
+      {(transcribedText !== '' || voiceNotice !== '') && (
+        <View style={styles.voiceLine}>
+          <Text style={styles.voiceLabel}>Heard</Text>
+          <Text style={styles.voiceText} numberOfLines={1}>
+            {transcribedText || voiceNotice}
+          </Text>
+        </View>
+      )}
+      <View style={styles.grid}>
+        {answerOptions.map((item) => (
+          <TouchableOpacity
+            key={item.id}
+            style={[styles.choice, isWide ? styles.choiceWide : styles.choiceNarrow]}
+            activeOpacity={0.6}
+            accessibilityRole="button"
+            onPress={() => submitManualAnswer({ id: item.id, aliases: [] })}
+          >
+            <Text style={styles.choiceText} numberOfLines={2}>
+              {item.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+
+  const mainAction = (
+    <TouchableOpacity
+      style={[styles.mainButton, isRunning ? styles.mainButtonStop : styles.mainButtonStart]}
+      onPress={isRunning ? stopSession : startSession}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+    >
+      <View style={isRunning ? styles.stopGlyph : styles.playGlyph} />
+      <Text style={[styles.mainButtonText, isRunning && styles.mainButtonTextStop]}>
+        {isRunning ? 'Stop session' : 'Start driving mode'}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  return (
+    <ScrollView style={styles.page} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <View style={[styles.app, isWide && styles.appWide]}>
+        {header}
+        <View style={[styles.body, isWide && styles.bodyWide]}>
+          <View style={[styles.column, isWide && styles.columnLeft]}>
+            {stats}
+            {status}
+          </View>
+          <View style={[styles.column, isWide && styles.columnRight]}>
+            {drillSetup}
+            {playback}
+            {answers}
+            {mainAction}
+          </View>
+        </View>
       </View>
     </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  /* Page & column */
-  page: { flex: 1, backgroundColor: '#0b0e14' },
-  scrollContent: { flexGrow: 1, justifyContent: 'center', paddingVertical: 28, paddingHorizontal: 16 },
-  app: { width: '100%', maxWidth: 440, alignSelf: 'center', gap: 14 },
+  /* Page */
+  page: { flex: 1, backgroundColor: colors.paper },
+  scrollContent: { flexGrow: 1, paddingVertical: 32, paddingHorizontal: 20 },
+  app: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: 32 },
+  appWide: { maxWidth: 1040 },
+  body: { gap: 32 },
+  bodyWide: { flexDirection: 'row', alignItems: 'flex-start', gap: 56 },
+  column: { gap: 32 },
+  columnLeft: { flex: 5 },
+  columnRight: { flex: 6 },
 
   /* Header */
-  title: { color: '#eaf0f8', fontSize: 22, fontWeight: '900', letterSpacing: 6, textAlign: 'center', marginTop: 8 },
-  scoreRow: { flexDirection: 'row', gap: 8 },
-  scoreChip: { flex: 1, backgroundColor: '#10151f', borderWidth: 1, borderColor: '#232c3e', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center' },
-  scoreChipLabel: { color: '#7186a0', fontSize: 10, fontWeight: '700', letterSpacing: 1.5 },
-  scoreChipValue: { color: '#eaf0f8', fontSize: 18, fontWeight: '800', marginTop: 2 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingBottom: 16,
+    borderBottomWidth: 2,
+    borderBottomColor: colors.ink
+  },
+  wordmark: { fontFamily: fonts.display, color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
+  wordmarkAccent: { color: colors.accent },
+  eyebrow: { fontFamily: fonts.mono, color: colors.muted, fontSize: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
 
-  /* Status card */
-  statusCard: {
-    backgroundColor: '#151b28',
-    borderWidth: 1,
-    borderColor: '#242d40',
-    borderRadius: 22,
-    paddingVertical: 24,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    gap: 10
-  },
-  indicatorCircle: {
-    width: 100, height: 100, borderRadius: 50,
-    backgroundColor: '#2a3455'
-  },
-  indicatorCircleFeedback: { backgroundColor: '#1d5c3a' },
-  indicatorSymbol: { fontSize: 44 },
-  statusLabel: { color: '#c7d4e6', fontSize: 13, fontWeight: '800', letterSpacing: 3 },
-  answerPill: { backgroundColor: '#132a1e', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 18, borderWidth: 1, borderColor: '#26543c', marginTop: 4 },
-  answerText: { color: '#3fe08a', fontSize: 18, fontWeight: '800', textAlign: 'center' },
+  /* Labels */
+  label: { fontFamily: fonts.mono, color: colors.muted, fontSize: 11, fontWeight: '500', letterSpacing: 1, textTransform: 'uppercase' },
+  count: { fontFamily: fonts.mono, color: colors.faint, fontSize: 11 },
+  hint: { fontFamily: fonts.display, color: colors.muted, fontSize: 13, lineHeight: 20 },
+  subhead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 
-  /* Generic card */
-  card: {
-    backgroundColor: '#151b28',
-    borderWidth: 1,
-    borderColor: '#242d40',
-    borderRadius: 18,
-    padding: 16,
-    gap: 10
-  },
-  sectionLabel: { color: '#7186a0', fontSize: 11, fontWeight: '800', letterSpacing: 1.5 },
+  /* Stats */
+  statRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.rule, paddingBottom: 16 },
+  stat: { flex: 1, gap: 8 },
+  statDivider: { borderLeftWidth: 1, borderLeftColor: colors.rule, paddingLeft: 16 },
+  statLabel: { fontFamily: fonts.mono, color: colors.muted, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase' },
+  statValue: { fontFamily: fonts.display, color: colors.ink, fontSize: 32, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  statValueMuted: { color: colors.faint, fontWeight: '500' },
+  statValueSmall: { fontSize: 20, lineHeight: 40, letterSpacing: -0.3 },
+
+  /* Status */
+  statusBlock: { gap: 8 },
+  statusTitle: { fontFamily: fonts.display, color: colors.ink, fontSize: 44, lineHeight: 48, fontWeight: '800', letterSpacing: -1.5 },
+  statusHint: { fontFamily: fonts.display, color: colors.muted, fontSize: 16, lineHeight: 24, maxWidth: 400 },
+  answerBlock: { marginTop: 16, paddingLeft: 16, borderLeftWidth: 3, borderLeftColor: colors.accent, gap: 4 },
+  answerText: { fontFamily: fonts.display, color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: '700' },
+  cycle: { flexDirection: 'row', gap: 4, marginTop: 24 },
+  cycleStep: { flex: 1, gap: 8 },
+  cycleBar: { height: 4, backgroundColor: colors.rule },
+  cycleBarDone: { backgroundColor: colors.ink },
+  cycleBarActive: { backgroundColor: colors.accent },
+  cycleLabel: { fontFamily: fonts.mono, color: colors.faint, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5 },
+  cycleLabelActive: { color: colors.ink },
+
+  /* Section */
+  section: { gap: 16 },
 
   /* Segmented control */
-  segmentGroup: { flexDirection: 'row', backgroundColor: '#10151f', borderRadius: 999, padding: 4, gap: 4 },
-  segment: { flex: 1, paddingVertical: 11, borderRadius: 999, alignItems: 'center' },
-  segmentActive: { backgroundColor: '#3d7fff' },
-  segmentText: { color: '#8fa4bd', fontSize: 13, fontWeight: '800', letterSpacing: 1 },
-  segmentTextActive: { color: '#fff' },
+  segmentGroup: { flexDirection: 'row', borderWidth: 1, borderColor: colors.ink, borderRadius: 8, overflow: 'hidden' },
+  segment: { flex: 1, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper },
+  segmentActive: { backgroundColor: colors.ink },
+  segmentText: { fontFamily: fonts.display, color: colors.ink, fontSize: 16, fontWeight: '600' },
+  segmentTextActive: { color: colors.paper },
 
-  /* Settings */
-  settingsToggle: { alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: '#2a3548', marginTop: 2 },
-  settingsToggleText: { color: '#8fa4bd', fontSize: 12, fontWeight: '800', letterSpacing: 1 },
-  settingsPanel: { backgroundColor: '#10151f', borderWidth: 1, borderColor: '#242d40', borderRadius: 14, marginTop: 6, maxHeight: 360 },
-  settingsContent: { padding: 12, gap: 8, paddingBottom: 10 },
-  settingsHeading: { color: '#8fa4bd', fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-  settingsHint: { color: '#5b7089', fontSize: 10, fontStyle: 'italic' },
+  /* Settings disclosure */
+  settingsWrap: { borderTopWidth: 1, borderTopColor: colors.rule },
+  disclosure: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16 },
+  disclosureText: { fontFamily: fonts.display, color: colors.ink, fontSize: 16, fontWeight: '600' },
+  disclosureMark: { fontFamily: fonts.mono, color: colors.ink, fontSize: 20, width: 24, textAlign: 'center' },
+  settingsBody: { gap: 16, paddingBottom: 8 },
 
-  /* Grids */
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  choiceBtn: { backgroundColor: '#1a2233', borderWidth: 1, borderColor: '#28324a', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 4, width: '31.8%', alignItems: 'center', justifyContent: 'center' },
-  choiceBtnText: { color: '#dde6f2', fontWeight: '800', fontSize: 13, textAlign: 'center' },
-  toggleBtn: { borderRadius: 10, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#3d7fff' },
-  toggleBtnOff: { borderColor: '#2b3547', backgroundColor: '#141a26' },
-  toggleBtnOn: { backgroundColor: '#3d7fff', borderColor: '#3d7fff' },
-  gridToggle: { width: '31.8%' },
-  invRow: { flexDirection: 'row', gap: 6 },
-  invBtn: { flex: 1, minWidth: 0 },
-  toggleBtnText: { color: '#c4d2e2', fontWeight: '800', fontSize: 12.5, letterSpacing: 0.5 },
-  toggleBtnTextOn: { color: '#fff' },
+  /* Toggles */
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  toggle: {
+    minHeight: 40,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.rule,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  toggleOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  toggleLocked: { backgroundColor: colors.muted, borderColor: colors.muted },
+  toggleThird: { flexBasis: '30%', flexGrow: 1 },
+  toggleQuarter: { flexBasis: '22%', flexGrow: 1 },
+  invRow: { flexDirection: 'row', gap: 8 },
+  invToggle: { flex: 1 },
+  toggleText: { fontFamily: fonts.mono, color: colors.ink, fontSize: 13 },
+  toggleTextOn: { color: colors.paper },
 
   /* Custom chords */
-  addCustomBtn: { borderWidth: 1, borderColor: '#3d7fff', borderRadius: 10, paddingVertical: 9, alignItems: 'center' },
-  addCustomBtnText: { color: '#7fb2ff', fontSize: 12, fontWeight: '800', letterSpacing: 1 },
-  builder: { backgroundColor: '#0d1220', borderWidth: 1, borderColor: '#2b3547', borderRadius: 12, padding: 10, gap: 8 },
-  builderInput: { backgroundColor: '#10151f', borderWidth: 1, borderColor: '#242d40', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, color: '#eaf0f8', fontWeight: '700' },
-  builderHeading: { color: '#8fa4bd', fontSize: 10.5, fontWeight: '800', letterSpacing: 1 },
+  customRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.rule,
+    backgroundColor: colors.surface
+  },
+  customRowOn: { borderLeftColor: colors.accent },
+  customMeta: { flex: 1, gap: 4 },
+  customName: { fontFamily: fonts.display, color: colors.ink, fontSize: 15, fontWeight: '600' },
+  customNotes: { fontFamily: fonts.mono, color: colors.muted, fontSize: 12 },
+  removeText: { fontFamily: fonts.mono, color: colors.muted, fontSize: 12, textDecorationLine: 'underline' },
+  builder: { gap: 16, padding: 16, backgroundColor: colors.surface, borderRadius: 8, borderWidth: 1, borderColor: colors.rule },
+  input: {
+    fontFamily: fonts.display,
+    fontSize: 16,
+    color: colors.ink,
+    backgroundColor: colors.paper,
+    borderWidth: 1,
+    borderColor: colors.ink,
+    borderRadius: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 16
+  },
   builderRow: { flexDirection: 'row', gap: 8 },
-  cancelBtn: { flex: 1, backgroundColor: '#141a26', borderWidth: 1, borderColor: '#2b3547', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
-  cancelBtnText: { color: '#8fa4bd', fontWeight: '800', letterSpacing: 1 },
-  saveBtn: { flex: 1, backgroundColor: '#3d7fff', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
-  saveBtnDim: { backgroundColor: '#22304d' },
-  saveBtnText: { color: '#fff', fontWeight: '900', letterSpacing: 1 },
-  customRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#2b3547', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, backgroundColor: '#141a26' },
-  customRowOn: { borderColor: '#3d7fff' },
-  customMeta: { flex: 1, gap: 2 },
-  customName: { color: '#dde6f2', fontWeight: '800', fontSize: 13 },
-  customNotes: { color: '#7186a0', fontSize: 10 },
-  customDelete: { color: '#ff7a7a', fontWeight: '900', fontSize: 16, paddingHorizontal: 4 },
+  ghostBtn: { flex: 1, minHeight: 48, borderRadius: 8, borderWidth: 1, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  ghostBtnText: { fontFamily: fonts.display, color: colors.ink, fontSize: 15, fontWeight: '600' },
+  solidBtn: { flex: 1, minHeight: 48, borderRadius: 8, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  solidBtnDisabled: { backgroundColor: colors.rule },
+  solidBtnText: { fontFamily: fonts.display, color: colors.paper, fontSize: 15, fontWeight: '600' },
 
-  /* Listening extras */
-  replayBtn: { backgroundColor: '#1c2740', borderWidth: 1, borderColor: '#3d7fff', borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
-  replayBtnText: { color: '#7fb2ff', fontSize: 13, fontWeight: '800', letterSpacing: 1 },
-  voicePill: { backgroundColor: '#10151f', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12 },
-  voiceText: { color: '#9fb0c6', fontSize: 13, fontStyle: 'italic' },
+  /* Answers */
+  linkText: { fontFamily: fonts.mono, color: colors.accent, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, textDecorationLine: 'underline' },
+  voiceLine: { flexDirection: 'row', gap: 8, alignItems: 'baseline' },
+  voiceLabel: { fontFamily: fonts.mono, color: colors.faint, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 },
+  voiceText: { flex: 1, fontFamily: fonts.display, color: colors.ink, fontSize: 15, fontStyle: 'italic' },
+  choice: {
+    minHeight: 56,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.rule,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  choiceNarrow: { flexBasis: '45%', flexGrow: 1 },
+  choiceWide: { flexBasis: '30%', flexGrow: 1 },
+  choiceText: { fontFamily: fonts.display, color: colors.ink, fontSize: 15, fontWeight: '600', textAlign: 'center' },
 
-  /* Main button */
-  mainButton: { height: 64, borderRadius: 999, alignItems: 'center', justifyContent: 'center', marginTop: 6, marginBottom: 12 },
-  mainButtonStart: { backgroundColor: '#1faa55' },
-  mainButtonStop: { backgroundColor: '#d74040' },
-  mainButtonText: { color: '#fff', fontSize: 17, fontWeight: '900', letterSpacing: 2 }
+  /* Main action */
+  mainButton: { minHeight: 64, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 24 },
+  mainButtonStart: { backgroundColor: colors.accent },
+  mainButtonStop: { backgroundColor: colors.paper, borderWidth: 2, borderColor: colors.ink },
+  mainButtonText: { fontFamily: fonts.display, color: colors.paper, fontSize: 18, fontWeight: '700' },
+  mainButtonTextStop: { color: colors.ink },
+  playGlyph: {
+    width: 0,
+    height: 0,
+    borderTopWidth: 8,
+    borderBottomWidth: 8,
+    borderLeftWidth: 13,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderLeftColor: colors.paper
+  },
+  stopGlyph: { width: 14, height: 14, backgroundColor: colors.ink }
 });

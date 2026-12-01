@@ -2,11 +2,14 @@ import React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView, StyleSheet } from 'react-native';
 import { TrainerScreen } from './src/screens/TrainerScreen';
+import { colors, loadWebFonts } from './src/theme';
+
+loadWebFonts();
 
 export default function App() {
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <TrainerScreen />
     </SafeAreaView>
   );
@@ -15,6 +18,6 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0b0e14'
+    backgroundColor: colors.paper
   }
 });
