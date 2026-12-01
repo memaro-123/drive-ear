@@ -18,6 +18,13 @@
         "WAKE_LOCK"
       ]
     },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "experiments": {
+      "baseUrl": "/drive-ear"
+    },
     "plugins": [
       "expo-audio",
       [
