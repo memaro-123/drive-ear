@@ -177,11 +177,6 @@ export const TrainerScreen: React.FC = () => {
 
   const accuracy = score.total > 0 ? Math.round((score.correct / score.total) * 100) : 0;
 
-  const feedbackLine =
-    currentQuestion && currentQuestion.chord && currentQuestion.inversion
-      ? `${currentQuestion.answerName} · ${INVERSION_LABELS[currentQuestion.inversion]} inversion`
-      : currentQuestion?.answerName ?? '';
-
   const lastResult = results.length > 0 ? results[results.length - 1] : null;
 
   const answerOptions: { id: string; label: string }[] =
@@ -254,13 +249,16 @@ export const TrainerScreen: React.FC = () => {
       </View>
       <Text style={styles.statusHint}>{STATE_HINT[state] ?? ''}</Text>
 
-      {state === 'FEEDBACK' && currentQuestion && (
+      {state === 'FEEDBACK' && currentQuestion && lastResult && (
         <View style={styles.answerBlock}>
           <Text style={styles.label}>Answer</Text>
-          {lastResult && !lastResult.isCorrect && (
-            <Text style={styles.answerText}>Incorrect</Text>
+          {lastResult.isCorrect ? (
+            <Text style={styles.answerTextCorrect}>Correct</Text>
+          ) : (
+            <Text style={styles.answerTextIncorrect}>
+              Incorrect — answer was {currentQuestion.answerName}
+            </Text>
           )}
-          <Text style={styles.answerText}>{feedbackLine}</Text>
         </View>
       )}
 
@@ -713,6 +711,8 @@ const styles = StyleSheet.create({
   statusHint: { fontFamily: fonts.display, color: colors.muted, fontSize: 16, lineHeight: 24, maxWidth: 400 },
   answerBlock: { marginTop: 16, paddingLeft: 16, borderLeftWidth: 3, borderLeftColor: colors.accent, gap: 4 },
   answerText: { fontFamily: fonts.display, color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: '700' },
+  answerTextCorrect: { fontFamily: fonts.display, color: colors.accent, fontSize: 24, lineHeight: 32, fontWeight: '700' },
+  answerTextIncorrect: { fontFamily: fonts.display, color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: '700' },
   cycle: { flexDirection: 'row', gap: 4, marginTop: 24 },
   cycleStep: { flex: 1, gap: 8 },
   cycleBar: { height: 4, backgroundColor: colors.rule },
