@@ -1,10 +1,18 @@
 import { setAudioModeAsync } from 'expo-audio';
-import { getInstrumentSources } from './instrument';
+import { getInstrumentSources, InstrumentMode } from './instrument';
 import { PlaybackMode } from '../types';
 
 class AudioService {
   private isConfigured = false;
   private hasWarmedUp = false;
+  private instrumentMode: InstrumentMode = 'piano';
+
+  /** 'piano' (default) or 'guitar'. Switching rebuilds the active source chain. */
+  setInstrumentMode(mode: InstrumentMode) {
+    this.instrumentMode = mode;
+    // Reset warm-up so the newly selected instrument loads ahead of the next play.
+    this.hasWarmedUp = false;
+  }
 
   async configureSession() {
     if (this.isConfigured) return;
@@ -23,7 +31,7 @@ class AudioService {
   async warmUp() {
     if (this.hasWarmedUp) return;
     this.hasWarmedUp = true;
-    await getInstrumentSources()[0].warmUp?.();
+    await getInstrumentSources(this.instrumentMode)[0].warmUp?.();
   }
 
   /**
@@ -33,7 +41,7 @@ class AudioService {
   async playTone(midi: number, durationSec: number = 0.7): Promise<void> {
     await this.configureSession();
 
-    for (const source of getInstrumentSources()) {
+    for (const source of getInstrumentSources(this.instrumentMode)) {
       try {
         const handled = await source.play(midi, { durationSec });
         if (handled) return;

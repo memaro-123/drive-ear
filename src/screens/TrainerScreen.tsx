@@ -142,6 +142,8 @@ export const TrainerScreen: React.FC = () => {
     micActive,
     playbackMode,
     setPlaybackMode,
+    instrumentMode,
+    setInstrumentMode,
     exerciseMode,
     setExerciseMode,
     enabledChords,
@@ -488,6 +490,26 @@ export const TrainerScreen: React.FC = () => {
             >
               <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
                 {mode === 'ASCENDING' ? 'Ascending' : 'Together'}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <View style={styles.segmentGroup} accessibilityRole="radiogroup">
+        {(['piano', 'guitar'] as const).map((mode) => {
+          const selected = instrumentMode === mode;
+          return (
+            <TouchableOpacity
+              key={mode}
+              style={[styles.segment, selected && styles.segmentActive]}
+              activeOpacity={0.8}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              onPress={() => setInstrumentMode(mode)}
+            >
+              <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                {mode === 'piano' ? 'Piano' : 'Guitar'}
               </Text>
             </TouchableOpacity>
           );

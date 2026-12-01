@@ -13,6 +13,7 @@ import {
   MatchableAnswer,
   RoundResult
 } from '../types';
+import { InstrumentMode } from '../services/instrument';
 import { audioService } from '../services/AudioService';
 import { speechService } from '../services/SpeechService';
 import { inputLevel } from '../services/InputLevel';
@@ -20,9 +21,9 @@ import { MatchingService } from '../services/MatchingService';
 import { parseVoiceCommand } from '../services/VoiceCommandService';
 import { loadCustomChords, saveCustomChords } from '../utils/customChordStore';
 
-/** Sampled piano range: A0–C8. */
-const PIANO_LOW_MIDI = 21;
-const PIANO_HIGH_MIDI = 108;
+/** Sampled piano range: E2–E5. */
+const PIANO_LOW_MIDI = 40;
+const PIANO_HIGH_MIDI = 76;
 
 function buildVoicing(rootMidi: number, stack: number[], inversion: InversionIndex): number[] {
   // Raise every note below the inversion point by an octave, then sort.
@@ -55,6 +56,7 @@ export function useEarTrainer() {
   const [voiceNotice, setVoiceNotice] = useState('');
   const [micActive, setMicActive] = useState(false);
   const [playbackMode, setPlaybackModeState] = useState<PlaybackMode>('SIMULTANEOUS');
+  const [instrumentMode, setInstrumentModeState] = useState<InstrumentMode>('piano');
   const [exerciseMode, setExerciseModeState] = useState<ExerciseMode>('INTERVALS');
   const defaultChordIds = ['major', 'minor', 'augmented', 'diminished'];
   const [enabledChords, setEnabledChordsState] = useState<string[]>(defaultChordIds);
@@ -62,6 +64,7 @@ export function useEarTrainer() {
   const [customChords, setCustomChordsState] = useState<CustomChord[]>([]);
 
   const playbackModeRef = useRef<PlaybackMode>('SIMULTANEOUS');
+  const instrumentModeRef = useRef<InstrumentMode>('piano');
   const exerciseModeRef = useRef<ExerciseMode>('INTERVALS');
   const enabledChordsRef = useRef<string[]>(defaultChordIds);
   const enabledInversionsRef = useRef<InversionIndex[]>([0]);
@@ -88,6 +91,12 @@ export function useEarTrainer() {
   const setPlaybackMode = useCallback((mode: PlaybackMode) => {
     playbackModeRef.current = mode;
     setPlaybackModeState(mode);
+  }, []);
+
+  const setInstrumentMode = useCallback((mode: InstrumentMode) => {
+    instrumentModeRef.current = mode;
+    setInstrumentModeState(mode);
+    audioService.setInstrumentMode(mode);
   }, []);
 
   const setExerciseMode = useCallback((mode: ExerciseMode) => {
@@ -391,6 +400,8 @@ export function useEarTrainer() {
     micActive,
     playbackMode,
     setPlaybackMode,
+    instrumentMode,
+    setInstrumentMode,
     exerciseMode,
     setExerciseMode,
     enabledChords,
