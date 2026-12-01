@@ -220,6 +220,24 @@ export function useEarTrainer() {
     setScore({ correct: 0, total: 0 });
   };
 
+  /** End the drill and show/announce the summary instead of resetting it. */
+  const endSession = useCallback(() => {
+    isRunningRef.current = false;
+    speechService.stopListening();
+    setMicActive(false);
+    inputLevel.reset();
+    setCurrentQuestion(null);
+    setState('SUMMARY');
+
+    const completed = resultsRef.current;
+    const correct = completed.filter((result) => result.isCorrect).length;
+    const spoken =
+      completed.length > 0
+        ? `You got ${correct} of ${completed.length} correct.`
+        : 'Session ended. No questions answered.';
+    void speechService.speak(spoken);
+  }, []);
+
   const startNextQuestion = useCallback(async () => {
     if (!isRunningRef.current) return;
 
@@ -267,16 +285,6 @@ export function useEarTrainer() {
     setVoiceNotice('');
     setState('PLAYING_NOTES');
 
-    try {
-      await playQuestion(question);
-    } catch (e) {
-      console.warn('playQuestion failed:', e);
-    }
-
-    // The user may have ended the session while the notes were playing.
-    if (!isRunningRef.current) return;
-    setState('LISTENING');
-
     answeredRef.current = false;
 
     const chordDrill = exerciseModeRef.current === 'CHORDS';
@@ -294,16 +302,16 @@ export function useEarTrainer() {
       if (candidates.length === 0) candidates = [...INTERVALS];
     }
 
+    // Turn mic on right before notes play so it's ready when they finish.
     setMicActive(false);
     inputLevel.reset();
     await speechService.startListening(
       async (transcript) => {
         if (answeredRef.current || !isRunningRef.current) return;
 
-        // Hands-free controls take priority over chord/interval answers.
         const command = parseVoiceCommand(transcript);
         if (command === 'END') {
-          stopSession();
+          endSession();
           return;
         }
         if (command === 'REPEAT') {
@@ -325,6 +333,16 @@ export function useEarTrainer() {
     );
     setMicActive(speechService.listening);
     setVoiceNotice(speechService.voiceAvailable ? '' : speechService.unavailableReason);
+
+    try {
+      await playQuestion(question);
+    } catch (e) {
+      console.warn('playQuestion failed:', e);
+    }
+
+    // The user may have ended the session while the notes were playing.
+    if (!isRunningRef.current) return;
+    setState('LISTENING');
   }, [pickChordQuestion, playQuestion, stopSession]);
 
   const handleAnswer = async (match: MatchableAnswer, question: Question) => {
