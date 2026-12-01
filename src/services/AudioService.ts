@@ -57,7 +57,7 @@ class AudioService {
     if (mode === 'SIMULTANEOUS') {
       await Promise.all([
         this.playTone(rootMidi, 1.4),
-        this.playTone(targetMidi, 1.4)
+        new Promise((resolve) => setTimeout(resolve, 100)).then(() => this.playTone(targetMidi, 1.4))
       ]);
       return;
     }
@@ -73,7 +73,7 @@ class AudioService {
   async playVoicing(notes: number[], mode: PlaybackMode = 'ASCENDING'): Promise<void> {
     await this.warmUp();
     if (mode === 'SIMULTANEOUS') {
-      await Promise.all(notes.map((midi) => this.playTone(midi, 1.6)));
+      await Promise.all(notes.map((midi, i) => new Promise((resolve) => setTimeout(resolve, i * 100)).then(() => this.playTone(midi, 1.6))));
       return;
     }
     for (let i = 0; i < notes.length; i++) {

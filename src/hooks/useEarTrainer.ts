@@ -62,6 +62,8 @@ export function useEarTrainer() {
   const [enabledChords, setEnabledChordsState] = useState<string[]>(defaultChordIds);
   const [enabledInversions, setEnabledInversionsState] = useState<InversionIndex[]>([0]);
   const [customChords, setCustomChordsState] = useState<CustomChord[]>([]);
+  const defaultIntervalIds = INTERVALS.map((i) => i.id);
+  const [enabledIntervals, setEnabledIntervalsState] = useState<string[]>(defaultIntervalIds);
 
   const playbackModeRef = useRef<PlaybackMode>('SIMULTANEOUS');
   const instrumentModeRef = useRef<InstrumentMode>('piano');
@@ -69,6 +71,7 @@ export function useEarTrainer() {
   const enabledChordsRef = useRef<string[]>(defaultChordIds);
   const enabledInversionsRef = useRef<InversionIndex[]>([0]);
   const customChordsRef = useRef<CustomChord[]>([]);
+  const enabledIntervalsRef = useRef<string[]>(defaultIntervalIds);
   const isRunningRef = useRef(false);
   const answeredRef = useRef(false);
   const resultsRef = useRef<RoundResult[]>([]);
@@ -152,6 +155,13 @@ export function useEarTrainer() {
     setEnabledChordsState(enabledNext);
   }, []);
 
+  const toggleInterval = useCallback((id: string) => {
+    const next = enabledIntervalsRef.current.includes(id)
+      ? enabledIntervalsRef.current.filter((i) => i !== id)
+      : [...enabledIntervalsRef.current, id];
+    enabledIntervalsRef.current = next;
+    setEnabledIntervalsState(next);
+  }, []);
   const pickChordQuestion = useCallback((): ChordPick => {
     const enabledIds = enabledChordsRef.current;
     const customs = customChordsRef.current.filter(
@@ -239,8 +249,11 @@ export function useEarTrainer() {
         };
       }
     } else {
-      const randomInterval = INTERVALS[Math.floor(Math.random() * INTERVALS.length)];
-      // Same piano-wide span: lowest root A0, highest target note C8.
+      const enabledIntervalIds = enabledIntervalsRef.current;
+      const enabledIntervalPool = INTERVALS.filter((i) => enabledIntervalIds.includes(i.id));
+      const pool = enabledIntervalPool.length > 0 ? enabledIntervalPool : INTERVALS;
+      const randomInterval = pool[Math.floor(Math.random() * pool.length)];
+      // Same piano-wide span: lowest root E2, highest target note E5.
       const rootMidi = randomRootForSpan(randomInterval.semitones);
       question = {
         rootMidi,
@@ -271,7 +284,7 @@ export function useEarTrainer() {
     answeredRef.current = false;
 
     const chordDrill = exerciseModeRef.current === 'CHORDS';
-    let candidates: MatchableAnswer[] = INTERVALS;
+    let candidates: MatchableAnswer[];
     if (chordDrill) {
       const enabledIds = enabledChordsRef.current;
       const enabledBuilt = CHORDS.filter((c) => enabledIds.includes(c.id));
@@ -279,6 +292,10 @@ export function useEarTrainer() {
       candidates = enabledBuilt.length > 0
         ? [...enabledBuilt, ...enabledCustom]
         : [...CHORDS, ...enabledCustom];
+    } else {
+      const enabledIntervalIds = enabledIntervalsRef.current;
+      candidates = INTERVALS.filter((i) => enabledIntervalIds.includes(i.id));
+      if (candidates.length === 0) candidates = [...INTERVALS];
     }
 
     setMicActive(false);
