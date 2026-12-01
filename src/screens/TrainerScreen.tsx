@@ -158,7 +158,8 @@ export const TrainerScreen: React.FC = () => {
     replayQuestion,
     startSession,
     stopSession,
-    submitManualAnswer
+    submitManualAnswer,
+    results
   } = useEarTrainer();
   const { width } = useWindowDimensions();
   const isWide = width >= WIDE_BREAKPOINT;
@@ -180,6 +181,8 @@ export const TrainerScreen: React.FC = () => {
     currentQuestion && currentQuestion.chord && currentQuestion.inversion
       ? `${currentQuestion.answerName} · ${INVERSION_LABELS[currentQuestion.inversion]} inversion`
       : currentQuestion?.answerName ?? '';
+
+  const lastResult = results.length > 0 ? results[results.length - 1] : null;
 
   const answerOptions: { id: string; label: string }[] =
     exerciseMode === 'CHORDS'
@@ -254,6 +257,9 @@ export const TrainerScreen: React.FC = () => {
       {state === 'FEEDBACK' && currentQuestion && (
         <View style={styles.answerBlock}>
           <Text style={styles.label}>Answer</Text>
+          {lastResult && !lastResult.isCorrect && (
+            <Text style={styles.answerText}>Incorrect</Text>
+          )}
           <Text style={styles.answerText}>{feedbackLine}</Text>
         </View>
       )}

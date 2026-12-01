@@ -415,6 +415,7 @@ export function useEarTrainer() {
     replayQuestion,
     startSession,
     stopSession,
-    submitManualAnswer
+    submitManualAnswer,
+    results
   };
 }
