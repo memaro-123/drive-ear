@@ -407,6 +407,8 @@ export function useEarTrainer() {
     toggleChord,
     enabledInversions,
     toggleInversion,
+    enabledIntervals,
+    toggleInterval,
     customChords,
     addCustomChord,
     removeCustomChord,

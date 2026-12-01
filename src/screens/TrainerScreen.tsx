@@ -150,6 +150,8 @@ export const TrainerScreen: React.FC = () => {
     toggleChord,
     enabledInversions,
     toggleInversion,
+    enabledIntervals,
+    toggleInterval,
     customChords,
     addCustomChord,
     removeCustomChord,
@@ -292,6 +294,29 @@ export const TrainerScreen: React.FC = () => {
             </TouchableOpacity>
           );
         })}
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.label}>Instrument</Text>
+        <View style={styles.segmentGroup} accessibilityRole="radiogroup">
+          {(['piano', 'guitar'] as const).map((mode) => {
+            const selected = instrumentMode === mode;
+            return (
+              <TouchableOpacity
+                key={mode}
+                style={[styles.segment, selected && styles.segmentActive]}
+                activeOpacity={0.8}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                onPress={() => setInstrumentMode(mode)}
+              >
+                <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                  {mode === 'piano' ? 'Piano' : 'Guitar'}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
 
       {isChordDrill && (
@@ -466,6 +491,52 @@ export const TrainerScreen: React.FC = () => {
                   <Text style={styles.ghostBtnText}>+ Add custom chord</Text>
                 </TouchableOpacity>
               )}
+            </View>
+          )}
+        </View>
+      )}
+
+      {!isChordDrill && (
+        <View style={styles.settingsWrap}>
+          <TouchableOpacity
+            style={styles.disclosure}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showSettings }}
+            onPress={() => setShowSettings((s) => !s)}
+          >
+            <Text style={styles.disclosureText}>Interval settings</Text>
+            <Text style={styles.disclosureMark}>{showSettings ? '−' : '+'}</Text>
+          </TouchableOpacity>
+
+          {showSettings && (
+            <View style={styles.settingsBody}>
+              <View style={styles.subhead}>
+                <Text style={styles.label}>Intervals</Text>
+                <Text style={styles.count}>
+                  {enabledIntervals.length}/{INTERVALS.length}
+                </Text>
+              </View>
+              <View style={styles.grid}>
+                {INTERVALS.map((interval) => {
+                  const on = enabledIntervals.includes(interval.id);
+                  return (
+                    <TouchableOpacity
+                      key={interval.id}
+                      style={[styles.toggle, styles.toggleThird, on && styles.toggleOn]}
+                      activeOpacity={0.7}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      onPress={() => toggleInterval(interval.id)}
+                    >
+                      <Text style={[styles.toggleText, on && styles.toggleTextOn]} numberOfLines={2}>
+                        {interval.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={styles.hint}>Tap an interval to include or exclude it from the drill.</Text>
             </View>
           )}
         </View>
