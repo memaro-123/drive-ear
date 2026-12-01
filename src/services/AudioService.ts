@@ -55,9 +55,6 @@ class AudioService {
   async playInterval(rootMidi: number, targetMidi: number, mode: PlaybackMode = 'ASCENDING'): Promise<void> {
     await this.warmUp();
     if (mode === 'SIMULTANEOUS') {
-      // Give the audio context a moment to be fully running before scheduling
-      // simultaneous notes; otherwise the first chord's notes can be dropped.
-      await new Promise((r) => setTimeout(r, 100));
       await Promise.all([
         this.playTone(rootMidi, 1.4),
         this.playTone(targetMidi, 1.4)
@@ -76,8 +73,6 @@ class AudioService {
   async playVoicing(notes: number[], mode: PlaybackMode = 'ASCENDING'): Promise<void> {
     await this.warmUp();
     if (mode === 'SIMULTANEOUS') {
-      // Small delay to ensure context is fully running before scheduling simultaneous notes
-      await new Promise((r) => setTimeout(r, 100));
       await Promise.all(notes.map((midi) => this.playTone(midi, 1.6)));
       return;
     }

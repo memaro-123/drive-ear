@@ -200,23 +200,15 @@ export function useEarTrainer() {
     }
   }, []);
 
-  /** End the drill and show/announce the summary instead of resetting it. */
-  const endSession = useCallback(() => {
+  const stopSession = () => {
     isRunningRef.current = false;
     speechService.stopListening();
     setMicActive(false);
     inputLevel.reset();
+    setState('IDLE');
     setCurrentQuestion(null);
-    setState('SUMMARY');
-
-    const completed = resultsRef.current;
-    const correct = completed.filter((result) => result.isCorrect).length;
-    const spoken =
-      completed.length > 0
-        ? `You got ${correct} of ${completed.length} correct.`
-        : 'Session ended. No questions answered.';
-    void speechService.speak(spoken);
-  }, []);
+    setScore({ correct: 0, total: 0 });
+  };
 
   const startNextQuestion = useCallback(async () => {
     if (!isRunningRef.current) return;
@@ -298,7 +290,7 @@ export function useEarTrainer() {
         // Hands-free controls take priority over chord/interval answers.
         const command = parseVoiceCommand(transcript);
         if (command === 'END') {
-          endSession();
+          stopSession();
           return;
         }
         if (command === 'REPEAT') {
@@ -320,7 +312,7 @@ export function useEarTrainer() {
     );
     setMicActive(speechService.listening);
     setVoiceNotice(speechService.voiceAvailable ? '' : speechService.unavailableReason);
-  }, [pickChordQuestion, playQuestion, endSession]);
+  }, [pickChordQuestion, playQuestion, stopSession]);
 
   const handleAnswer = async (match: MatchableAnswer, question: Question) => {
     setState('PROCESSING');
@@ -380,16 +372,6 @@ export function useEarTrainer() {
   const startSession = () => {
     isRunningRef.current = true;
     startNextQuestion();
-  };
-
-  const stopSession = () => {
-    isRunningRef.current = false;
-    speechService.stopListening();
-    setMicActive(false);
-    inputLevel.reset();
-    setState('IDLE');
-    setCurrentQuestion(null);
-    setScore({ correct: 0, total: 0 });
   };
 
   return {
