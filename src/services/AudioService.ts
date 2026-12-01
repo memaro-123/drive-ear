@@ -61,8 +61,11 @@ class AudioService {
       ]);
       return;
     }
-    await this.playTone(rootMidi, 0.45);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    const isGuitar = this.instrumentMode === 'guitar';
+    const rootDuration = isGuitar ? 0.5 : 0.45;
+    const delay = isGuitar ? 700 : 400;
+    await this.playTone(rootMidi, rootDuration);
+    await new Promise((resolve) => setTimeout(resolve, delay));
     await this.playTone(targetMidi, 0.6);
   }
 
