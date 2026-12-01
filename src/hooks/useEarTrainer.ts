@@ -54,7 +54,7 @@ export function useEarTrainer() {
   const [score, setScore] = useState({ correct: 0, total: 0 });
   const [results, setResults] = useState<RoundResult[]>([]);
   const [voiceNotice, setVoiceNotice] = useState('');
-  const [micActive, setMicActive] = useState(false);
+  const micActive = true;
   const [playbackMode, setPlaybackModeState] = useState<PlaybackMode>('SIMULTANEOUS');
   const [instrumentMode, setInstrumentModeState] = useState<InstrumentMode>('piano');
   const [exerciseMode, setExerciseModeState] = useState<ExerciseMode>('INTERVALS');
@@ -214,7 +214,6 @@ export function useEarTrainer() {
   const stopSession = () => {
     isRunningRef.current = false;
     speechService.stopListening();
-    setMicActive(false);
     inputLevel.reset();
     setState('IDLE');
     setCurrentQuestion(null);
@@ -225,7 +224,6 @@ export function useEarTrainer() {
   const endSession = useCallback(() => {
     isRunningRef.current = false;
     speechService.stopListening();
-    setMicActive(false);
     inputLevel.reset();
     setCurrentQuestion(null);
     setState('SUMMARY');
@@ -304,7 +302,6 @@ export function useEarTrainer() {
     }
 
     // Turn mic on right before notes play so it's ready when they finish.
-    setMicActive(false);
     inputLevel.reset();
     // Fire mic start in background; don't block playback on it.
     void speechService.startListening(
@@ -328,12 +325,10 @@ export function useEarTrainer() {
         }
       },
       () => {
-        setMicActive(false);
         inputLevel.reset();
       },
       (level) => inputLevel.set(level)
     );
-    setMicActive(speechService.listening);
     setVoiceNotice(speechService.voiceAvailable ? '' : speechService.unavailableReason);
 
     // Play immediately in parallel with mic startup.
@@ -351,7 +346,6 @@ export function useEarTrainer() {
   const handleAnswer = async (match: MatchableAnswer, question: Question) => {
     setState('PROCESSING');
     await speechService.stopListening();
-    setMicActive(false);
     inputLevel.reset();
 
     const correctId =
