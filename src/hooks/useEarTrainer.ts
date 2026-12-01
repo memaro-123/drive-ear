@@ -75,6 +75,7 @@ export function useEarTrainer() {
   const isRunningRef = useRef(false);
   const answeredRef = useRef(false);
   const resultsRef = useRef<RoundResult[]>([]);
+  const lastAnswerTimeRef = useRef(0);
 
   // Hydrate persisted custom chords once on mount.
   useEffect(() => {
@@ -305,7 +306,8 @@ export function useEarTrainer() {
     // Turn mic on right before notes play so it's ready when they finish.
     setMicActive(false);
     inputLevel.reset();
-    await speechService.startListening(
+    // Fire mic start in background; don't block playback on it.
+    void speechService.startListening(
       async (transcript) => {
         if (answeredRef.current || !isRunningRef.current) return;
 
@@ -334,6 +336,7 @@ export function useEarTrainer() {
     setMicActive(speechService.listening);
     setVoiceNotice(speechService.voiceAvailable ? '' : speechService.unavailableReason);
 
+    // Play immediately in parallel with mic startup.
     try {
       await playQuestion(question);
     } catch (e) {
@@ -396,6 +399,9 @@ export function useEarTrainer() {
 
   const submitManualAnswer = useCallback(async (answer: MatchableAnswer) => {
     if (!isRunningRef.current || answeredRef.current || !currentQuestion) return;
+    const now = Date.now();
+    if (now - lastAnswerTimeRef.current < 100) return;
+    lastAnswerTimeRef.current = now;
     answeredRef.current = true;
     await handleAnswer(answer, currentQuestion);
   }, [currentQuestion]);
@@ -403,6 +409,7 @@ export function useEarTrainer() {
   const startSession = async () => {
     isRunningRef.current = true;
     void speechService.prewarm();
+    void audioService.warmUp();
     startNextQuestion();
   };
 
