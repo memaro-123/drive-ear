@@ -33,7 +33,8 @@ class ExpoSpeechRecognizer implements SpeechRecognizer {
   async start(
     onFinalTranscript: (text: string) => void,
     onError?: (error: string) => void,
-    onEnded?: () => void
+    onEnded?: () => void,
+    onVolume?: (level: number) => void
   ): Promise<boolean> {
     if (!this.load()) return false;
 
@@ -54,17 +55,28 @@ class ExpoSpeechRecognizer implements SpeechRecognizer {
         this.teardownListeners();
         onEnded?.();
       };
+      // expo-speech-recognition reports input volume in roughly -2..10 dB.
+      const onVolumeChange = (event: { value: number }) => {
+        onVolume?.(Math.min(1, Math.max(0, event.value / 8)));
+      };
 
       this.nativeModule.addListener('result', onResult);
       this.nativeModule.addListener('error', onErrorEvent);
       this.nativeModule.addListener('end', onEnd);
-      this._activeListeners = ['result', 'error', 'end'];
+      if (onVolume) this.nativeModule.addListener('volumechange', onVolumeChange);
+      this._activeListeners = onVolume
+        ? ['result', 'error', 'end', 'volumechange']
+        : ['result', 'error', 'end'];
 
       this.nativeModule.start({
         lang: 'en-US',
         continuous: true,
         interimResults: false,
-        maxAlternatives: 1
+        maxAlternatives: 1,
+        volumeChangeEventOptions: {
+          enabled: Boolean(onVolume),
+          intervalMillis: 100
+        }
       });
       return true;
     } catch (e: any) {

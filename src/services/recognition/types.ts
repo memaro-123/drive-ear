@@ -17,7 +17,8 @@ export interface SpeechRecognizer {
   start(
     onFinalTranscript: (text: string) => void,
     onError?: (error: string) => void,
-    onEnd?: () => void
+    onEnd?: () => void,
+    onVolume?: (level: number) => void
   ): Promise<boolean>;
 
   /** Stop listening (safe to call even if nothing was started). */

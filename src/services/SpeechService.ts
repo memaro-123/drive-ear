@@ -131,7 +131,8 @@ class SpeechService {
 
   async startListening(
     onTextDetected: (text: string) => void,
-    onEnded?: () => void
+    onEnded?: () => void,
+    onVolume?: (level: number) => void
   ): Promise<boolean> {
     const session = ++this.session;
     let ended = false;
@@ -142,12 +143,15 @@ class SpeechService {
         if (session !== this.session) return;
         ended = true;
         this.listening = false;
+        onVolume?.(0);
         onEnded?.();
-      }
+      },
+      onVolume
     );
     if (session !== this.session) return false;
 
     const active = started && !ended;
+    if (!active) onVolume?.(0);
     this.listening = active;
     this.voiceAvailable = active;
     this.unavailableReason = active ? '' : this.recognizer.unavailableReason;

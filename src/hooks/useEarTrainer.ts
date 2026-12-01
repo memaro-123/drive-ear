@@ -14,6 +14,7 @@ import {
 } from '../types';
 import { audioService } from '../services/AudioService';
 import { speechService } from '../services/SpeechService';
+import { inputLevel } from '../services/InputLevel';
 import { MatchingService } from '../services/MatchingService';
 import { loadCustomChords, saveCustomChords } from '../utils/customChordStore';
 
@@ -32,7 +33,6 @@ type ChordPick =
 export function useEarTrainer() {
   const [state, setState] = useState<TrainerState>('IDLE');
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null);
-  const [transcribedText, setTranscribedText] = useState<string>('');
   const [score, setScore] = useState({ correct: 0, total: 0 });
   const [voiceNotice, setVoiceNotice] = useState('');
   const [micActive, setMicActive] = useState(false);
@@ -203,7 +203,6 @@ export function useEarTrainer() {
     }
 
     setCurrentQuestion(question);
-    setTranscribedText('');
     setVoiceNotice('');
     setState('PLAYING_NOTES');
 
@@ -228,10 +227,10 @@ export function useEarTrainer() {
     }
 
     setMicActive(false);
+    inputLevel.reset();
     await speechService.startListening(
       async (transcript) => {
         if (answeredRef.current || !isRunningRef.current) return;
-        setTranscribedText(transcript);
 
         const match = MatchingService.findMatch(transcript, candidates);
         if (match) {
@@ -239,7 +238,11 @@ export function useEarTrainer() {
           await handleAnswer(match, question);
         }
       },
-      () => setMicActive(false)
+      () => {
+        setMicActive(false);
+        inputLevel.reset();
+      },
+      (level) => inputLevel.set(level)
     );
     setMicActive(speechService.listening);
     setVoiceNotice(speechService.voiceAvailable ? '' : speechService.unavailableReason);
@@ -249,6 +252,7 @@ export function useEarTrainer() {
     setState('PROCESSING');
     await speechService.stopListening();
     setMicActive(false);
+    inputLevel.reset();
 
     const correctId =
       question.interval?.id ?? question.chord?.id ?? question.customChord?.id ?? '';
@@ -301,14 +305,15 @@ export function useEarTrainer() {
     isRunningRef.current = false;
     speechService.stopListening();
     setMicActive(false);
+    inputLevel.reset();
     setState('IDLE');
     setCurrentQuestion(null);
+    setScore({ correct: 0, total: 0 });
   };
 
   return {
     state,
     currentQuestion,
-    transcribedText,
     score,
     voiceNotice,
     micActive,

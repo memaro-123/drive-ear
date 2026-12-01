@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEarTrainer } from '../hooks/useEarTrainer';
+import { InputWaveform } from '../components/InputWaveform';
 import { INTERVALS } from '../constants/intervals';
 import { CHORDS, INVERSION_LABELS } from '../constants/chords';
 import { colors, fonts } from '../theme';
@@ -136,7 +137,6 @@ export const TrainerScreen: React.FC = () => {
   const {
     state,
     currentQuestion,
-    transcribedText,
     score,
     voiceNotice,
     micActive,
@@ -504,14 +504,16 @@ export const TrainerScreen: React.FC = () => {
           <Text style={styles.linkText}>Hear it again</Text>
         </TouchableOpacity>
       </View>
-      {(transcribedText !== '' || voiceNotice !== '') && (
-        <View style={styles.voiceLine}>
-          <Text style={styles.voiceLabel}>Heard</Text>
-          <Text style={styles.voiceText} numberOfLines={1}>
-            {transcribedText || voiceNotice}
+      <View style={styles.voiceLine}>
+        <Text style={styles.voiceLabel}>Input</Text>
+        {micActive ? (
+          <InputWaveform active />
+        ) : (
+          <Text style={styles.voiceText} numberOfLines={2}>
+            {voiceNotice || 'Starting microphone…'}
           </Text>
-        </View>
-      )}
+        )}
+      </View>
       <View style={styles.grid}>
         {answerOptions.map((item) => (
           <TouchableOpacity
@@ -714,7 +716,7 @@ const styles = StyleSheet.create({
 
   /* Answers */
   linkText: { fontFamily: fonts.mono, color: colors.accent, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, textDecorationLine: 'underline' },
-  voiceLine: { flexDirection: 'row', gap: 8, alignItems: 'baseline' },
+  voiceLine: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 36 },
   voiceLabel: { fontFamily: fonts.mono, color: colors.faint, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 },
   voiceText: { flex: 1, fontFamily: fonts.display, color: colors.ink, fontSize: 15, fontStyle: 'italic' },
   choice: {
