@@ -71,7 +71,7 @@ class SmplrPianoSource implements InstrumentSource {
     const startAt = this.ctx.currentTime + whenSec + 0.03;
     this.piano.start({
       note: midi,
-      velocity: 60,
+      velocity: 82,
       time: startAt,
       duration: durationSec
     });
