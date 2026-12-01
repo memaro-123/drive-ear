@@ -10,19 +10,36 @@ import {
   Chord,
   CustomChord,
   InversionIndex,
-  MatchableAnswer
+  MatchableAnswer,
+  RoundResult
 } from '../types';
 import { audioService } from '../services/AudioService';
 import { speechService } from '../services/SpeechService';
 import { inputLevel } from '../services/InputLevel';
 import { MatchingService } from '../services/MatchingService';
+import { parseVoiceCommand } from '../services/VoiceCommandService';
 import { loadCustomChords, saveCustomChords } from '../utils/customChordStore';
+
+/** Sampled piano range: A0–C8. */
+const PIANO_LOW_MIDI = 21;
+const PIANO_HIGH_MIDI = 108;
 
 function buildVoicing(rootMidi: number, stack: number[], inversion: InversionIndex): number[] {
   // Raise every note below the inversion point by an octave, then sort.
   return stack
     .map((iv, i) => rootMidi + iv + (i < inversion ? 12 : 0))
     .sort((a, b) => a - b);
+}
+
+/** Highest interval above the root once the inversion is applied. */
+function voicingSpan(stack: number[], inversion: InversionIndex): number {
+  return Math.max(...stack.map((iv, i) => iv + (i < inversion ? 12 : 0)));
+}
+
+/** Random root that keeps the whole chord/interval inside the piano's range. */
+function randomRootForSpan(span: number): number {
+  const maxRoot = Math.max(PIANO_LOW_MIDI, PIANO_HIGH_MIDI - span);
+  return PIANO_LOW_MIDI + Math.floor(Math.random() * (maxRoot - PIANO_LOW_MIDI + 1));
 }
 
 /** Random pick out of the chord question pool. */
@@ -34,6 +51,7 @@ export function useEarTrainer() {
   const [state, setState] = useState<TrainerState>('IDLE');
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null);
   const [score, setScore] = useState({ correct: 0, total: 0 });
+  const [results, setResults] = useState<RoundResult[]>([]);
   const [voiceNotice, setVoiceNotice] = useState('');
   const [micActive, setMicActive] = useState(false);
   const [playbackMode, setPlaybackModeState] = useState<PlaybackMode>('SIMULTANEOUS');
@@ -50,6 +68,7 @@ export function useEarTrainer() {
   const customChordsRef = useRef<CustomChord[]>([]);
   const isRunningRef = useRef(false);
   const answeredRef = useRef(false);
+  const resultsRef = useRef<RoundResult[]>([]);
 
   // Hydrate persisted custom chords once on mount.
   useEffect(() => {
@@ -164,6 +183,32 @@ export function useEarTrainer() {
     return pool[Math.floor(Math.random() * pool.length)];
   }, []);
 
+  const playQuestion = useCallback(async (question: Question) => {
+    if (question.interval) {
+      await audioService.playInterval(question.rootMidi, question.targetMidi!, playbackModeRef.current);
+    } else if (question.voicing) {
+      await audioService.playVoicing(question.voicing, playbackModeRef.current);
+    }
+  }, []);
+
+  /** End the drill and show/announce the summary instead of resetting it. */
+  const endSession = useCallback(() => {
+    isRunningRef.current = false;
+    speechService.stopListening();
+    setMicActive(false);
+    inputLevel.reset();
+    setCurrentQuestion(null);
+    setState('SUMMARY');
+
+    const completed = resultsRef.current;
+    const correct = completed.filter((result) => result.isCorrect).length;
+    const spoken =
+      completed.length > 0
+        ? `You got ${correct} of ${completed.length} correct.`
+        : 'Session ended. No questions answered.';
+    void speechService.speak(spoken);
+  }, []);
+
   const startNextQuestion = useCallback(async () => {
     if (!isRunningRef.current) return;
 
@@ -172,8 +217,8 @@ export function useEarTrainer() {
       const picked = pickChordQuestion();
       if (picked.kind === 'custom') {
         // Random base root every question, like built-in chords; the custom
-        // chord's intervals are transposed onto it.
-        const rootMidi = 48 + Math.floor(Math.random() * 19); // C3–E4
+        // chord's intervals are transposed onto it. Keep its top note on the keyboard.
+        const rootMidi = randomRootForSpan(Math.max(...picked.custom.offsets));
         const voicing = [...picked.custom.offsets].sort((a, b) => a - b).map((off) => rootMidi + off);
         question = {
           rootMidi,
@@ -182,7 +227,8 @@ export function useEarTrainer() {
           answerName: picked.custom.name
         };
       } else {
-        const rootMidi = 48 + Math.floor(Math.random() * 19); // C3–E4, wide register
+        // Highest root that still fits the voicing under the piano's top note.
+        const rootMidi = randomRootForSpan(voicingSpan(picked.chord.stack, picked.inversion));
         question = {
           rootMidi,
           chord: picked.chord,
@@ -193,7 +239,8 @@ export function useEarTrainer() {
       }
     } else {
       const randomInterval = INTERVALS[Math.floor(Math.random() * INTERVALS.length)];
-      const rootMidi = 53 + Math.floor(Math.random() * 14); // F3–E4
+      // Same piano-wide span: lowest root A0, highest target note C8.
+      const rootMidi = randomRootForSpan(randomInterval.semitones);
       question = {
         rootMidi,
         interval: randomInterval,
@@ -206,11 +253,18 @@ export function useEarTrainer() {
     setVoiceNotice('');
     setState('PLAYING_NOTES');
 
-    if (question.interval) {
-      await audioService.playInterval(question.rootMidi, question.targetMidi!, playbackModeRef.current);
-    } else {
-      await audioService.playVoicing(question.voicing!, playbackModeRef.current);
-    }
+    // Fire playback without awaiting; immediately transition to LISTENING
+    // so speech recognition starts while notes are still playing.
+    void (async () => {
+      try {
+        await playQuestion(question);
+      } catch (e) {
+        console.warn('playQuestion failed:', e);
+      }
+    })();
+
+    // The user may have ended the session while the notes were playing.
+    if (!isRunningRef.current) return;
     setState('LISTENING');
 
     answeredRef.current = false;
@@ -232,6 +286,17 @@ export function useEarTrainer() {
       async (transcript) => {
         if (answeredRef.current || !isRunningRef.current) return;
 
+        // Hands-free controls take priority over chord/interval answers.
+        const command = parseVoiceCommand(transcript);
+        if (command === 'END') {
+          endSession();
+          return;
+        }
+        if (command === 'REPEAT') {
+          await playQuestion(question);
+          return;
+        }
+
         const match = MatchingService.findMatch(transcript, candidates);
         if (match) {
           answeredRef.current = true;
@@ -246,7 +311,7 @@ export function useEarTrainer() {
     );
     setMicActive(speechService.listening);
     setVoiceNotice(speechService.voiceAvailable ? '' : speechService.unavailableReason);
-  }, [pickChordQuestion]);
+  }, [pickChordQuestion, playQuestion, endSession]);
 
   const handleAnswer = async (match: MatchableAnswer, question: Question) => {
     setState('PROCESSING');
@@ -257,6 +322,13 @@ export function useEarTrainer() {
     const correctId =
       question.interval?.id ?? question.chord?.id ?? question.customChord?.id ?? '';
     const isCorrect = match.id === correctId;
+    const result: RoundResult = {
+      answerName: question.answerName,
+      inversion: question.inversion,
+      isCorrect
+    };
+    resultsRef.current = [...resultsRef.current, result];
+    setResults(resultsRef.current);
     setScore((s) => ({
       correct: isCorrect ? s.correct + 1 : s.correct,
       total: s.total + 1
@@ -266,7 +338,7 @@ export function useEarTrainer() {
     if (isCorrect) {
       await speechService.speak('Correct!');
     } else {
-      await speechService.speak(`Not quite. The answer was ${question.answerName}.`);
+      await speechService.speak(`Wrong. The answer is ${question.answerName}.`);
     }
 
     finishCycle();

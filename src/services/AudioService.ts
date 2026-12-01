@@ -20,10 +20,10 @@ class AudioService {
   }
 
   /** Warm up the primary instrument (e.g. smplr sample download) ahead of first play. */
-  warmUp() {
+  async warmUp() {
     if (this.hasWarmedUp) return;
     this.hasWarmedUp = true;
-    getInstrumentSources()[0].warmUp?.();
+    await getInstrumentSources()[0].warmUp?.();
   }
 
   /**
@@ -45,7 +45,7 @@ class AudioService {
   }
 
   async playInterval(rootMidi: number, targetMidi: number, mode: PlaybackMode = 'ASCENDING'): Promise<void> {
-    this.warmUp();
+    await this.warmUp();
     if (mode === 'SIMULTANEOUS') {
       // Both notes ring together for the full duration.
       await Promise.all([
@@ -64,8 +64,10 @@ class AudioService {
    * SIMULTANEOUS = all notes together; ASCENDING = arpeggio, bottom to top.
    */
   async playVoicing(notes: number[], mode: PlaybackMode = 'ASCENDING'): Promise<void> {
-    this.warmUp();
+    await this.warmUp();
     if (mode === 'SIMULTANEOUS') {
+      // Small delay to ensure context is fully running before scheduling simultaneous notes
+      await new Promise((r) => setTimeout(r, 50));
       await Promise.all(notes.map((midi) => this.playTone(midi, 1.6)));
       return;
     }

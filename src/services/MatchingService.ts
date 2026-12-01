@@ -7,6 +7,10 @@ export class MatchingService {
       .toLowerCase()
       .replace(/[^a-z0-9\s]/g, '')
       .replace(/\b(is it|i think|a|an|the)\b/g, '')
+      // A trailing "chord"/"triad" is just extra description. Dropping it
+      // lets "half diminished chord" match "half diminished" instead of the
+      // shorter "diminished" alias hiding inside it.
+      .replace(/\b(chord|triad)s?\s*$/, '')
       .trim();
   }
 
@@ -23,7 +27,10 @@ export class MatchingService {
     const pairs: { candidate: MatchableAnswer; alias: string }[] = [];
     for (const candidate of candidates) {
       for (const alias of candidate.aliases) {
-        pairs.push({ candidate, alias });
+        // Normalize aliases the same way as the transcript so custom names
+        // such as "Power Chord" still match when the trailing word is dropped.
+        const normalized = this.cleanInput(alias);
+        if (normalized) pairs.push({ candidate, alias: normalized });
       }
     }
     pairs.sort((p, q) => q.alias.length - p.alias.length);

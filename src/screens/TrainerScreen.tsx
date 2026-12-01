@@ -325,7 +325,7 @@ export const TrainerScreen: React.FC = () => {
                       accessibilityState={{ checked: on }}
                       onPress={() => toggleChord(chord.id)}
                     >
-                      <Text style={[styles.toggleText, on && styles.toggleTextOn]} numberOfLines={1}>
+                      <Text style={[styles.toggleText, on && styles.toggleTextOn]} numberOfLines={2}>
                         {chord.shortLabel}
                       </Text>
                     </TouchableOpacity>

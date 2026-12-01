@@ -48,7 +48,17 @@ export type TrainerState =
   | 'LISTENING'
   | 'PROCESSING'
   | 'FEEDBACK'
-  | 'COOLDOWN';
+  | 'COOLDOWN'
+  | 'SUMMARY';
+
+/** One completed round, kept for the end-of-session summary. */
+export interface RoundResult {
+  /** The correct answer for the round. */
+  answerName: string;
+  /** Set for chord drills that used an inversion. */
+  inversion?: InversionIndex;
+  isCorrect: boolean;
+}
 
 export interface Question {
   rootMidi: number;

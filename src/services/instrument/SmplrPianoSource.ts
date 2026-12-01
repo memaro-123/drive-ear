@@ -44,16 +44,35 @@ class SmplrPianoSource implements InstrumentSource {
     return this.loadPromise;
   }
 
-  warmUp() {
-    this.ensure();
+  async warmUp() {
+    // ensure() creates the AudioContext synchronously, then loads samples.
+    await this.ensure();
+    // Resume right away while we are still inside the user's tap. If we wait
+    // until the first note is scheduled (after the sample download) some
+    // browsers keep the context suspended and the very first chord is silent.
+    await this.ensureRunning();
+  }
+
+  /** Await a running AudioContext so scheduled notes don't land in the past. */
+  private async ensureRunning(): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx?.resume) return;
+    if (ctx.state === 'running') return;
+    try {
+      await ctx.resume();
+    } catch {
+      // Blocked by autoplay policy; the next gesture will retry.
+    }
   }
 
   private schedule(midi: number, durationSec: number, whenSec: number): void {
-    this.ctx.resume?.().catch?.(() => {});
+    // A small lookahead keeps the start time in the future even on a freshly
+    // resumed context, where scheduling exactly at currentTime can be dropped.
+    const startAt = this.ctx.currentTime + whenSec + 0.03;
     this.piano.start({
       note: midi,
       velocity: 82,
-      time: this.ctx.currentTime + whenSec,
+      time: startAt,
       duration: durationSec
     });
   }
@@ -65,6 +84,11 @@ class SmplrPianoSource implements InstrumentSource {
     }
 
     try {
+      // Wait for the context to actually be running before scheduling. Without
+      // this, simultaneous notes are queued at currentTime = 0 while suspended
+      // and never sound (ascending only survived because the second note came
+      // later, once the context had resumed).
+      await this.ensureRunning();
       this.schedule(midi, durationSec, whenSec);
     } catch (e) {
       console.warn('Smplr play failed:', e);
