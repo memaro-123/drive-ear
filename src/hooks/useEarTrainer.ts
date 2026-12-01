@@ -338,7 +338,7 @@ export function useEarTrainer() {
     if (isCorrect) {
       await speechService.speak('Correct!');
     } else {
-      await speechService.speak(`Wrong. The answer is ${question.answerName}.`);
+      await speechService.speak(`Incorrect. The answer was ${question.answerName}.`);
     }
 
     finishCycle();

@@ -8,7 +8,7 @@ export type VoiceCommand = 'END' | 'REPEAT';
  * words like "suspended" or "weekend" are safe.
  */
 const END_COMMAND = /\b(end|stop|finish|quit|done)\b/;
-const REPEAT_COMMAND = /\b(repeat|again)\b/;
+const REPEAT_COMMAND = /\b(repeat|again|huh|what|pardon|replay|once more)\b/i;
 
 export function parseVoiceCommand(raw: string): VoiceCommand | null {
   const text = MatchingService.cleanInput(raw);
