@@ -32,7 +32,7 @@ class SmplrGuitarSource implements InstrumentSource {
 
         const { Soundfont } = require('smplr');
         this.ctx = new AudioContextCtor({ latencyHint: 'interactive' });
-        this.guitar = new Soundfont(this.ctx, { instrument: 'acoustic_guitar_steel' });
+        this.guitar = new Soundfont(this.ctx, { instrument: 'acoustic_guitar_steel', volume: 80 });
         await this.guitar.ready;
         this.available = true;
         return true;

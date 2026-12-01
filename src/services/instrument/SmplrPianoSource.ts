@@ -31,7 +31,7 @@ class SmplrPianoSource implements InstrumentSource {
 
         const { SplendidGrandPiano } = require('smplr');
         this.ctx = new AudioContextCtor({ latencyHint: 'interactive' });
-        this.piano = new SplendidGrandPiano(this.ctx);
+        this.piano = new SplendidGrandPiano(this.ctx, { volume: 80 });
         await this.piano.ready;
         this.available = true;
         return true;
