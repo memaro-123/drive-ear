@@ -58,7 +58,7 @@ async function pickVoice(): Promise<string | undefined> {
 
   try {
     // Web gets its voice list asynchronously, so give it a moment.
-    const voices = await withTimeout(Speech.getAvailableVoicesAsync(), 1200);
+    const voices = await withTimeout(Speech.getAvailableVoicesAsync(), 400);
     if (!voices || voices.length === 0) return undefined;
 
     let best: Speech.Voice | undefined;
@@ -162,6 +162,11 @@ class SpeechService {
     this.session++;
     this.listening = false;
     this.recognizer.stop();
+  }
+
+  /** Load available voices ahead of time so the first feedback speak isn't delayed. */
+  async prewarm() {
+    await pickVoice();
   }
 }
 

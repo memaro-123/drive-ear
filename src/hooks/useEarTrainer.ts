@@ -386,8 +386,9 @@ export function useEarTrainer() {
     await handleAnswer(answer, currentQuestion);
   }, [currentQuestion]);
 
-  const startSession = () => {
+  const startSession = async () => {
     isRunningRef.current = true;
+    void speechService.prewarm();
     startNextQuestion();
   };
 
