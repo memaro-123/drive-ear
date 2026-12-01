@@ -1,0 +1,82 @@
+import { setAudioModeAsync } from 'expo-audio';
+import { getInstrumentSources } from './instrument';
+import { PlaybackMode } from '../types';
+
+class AudioService {
+  private isConfigured = false;
+  private hasWarmedUp = false;
+
+  async configureSession() {
+    if (this.isConfigured) return;
+    try {
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+      });
+      this.isConfigured = true;
+    } catch (e) {
+      console.warn('Audio config error:', e);
+    }
+  }
+
+  /** Warm up the primary instrument (e.g. smplr sample download) ahead of first play. */
+  warmUp() {
+    if (this.hasWarmedUp) return;
+    this.hasWarmedUp = true;
+    getInstrumentSources()[0].warmUp?.();
+  }
+
+  /**
+   * Plays a note through the first source that succeeds.
+   * Throws only if every source fails, so callers can react.
+   */
+  async playTone(midi: number, durationSec: number = 0.7): Promise<void> {
+    await this.configureSession();
+
+    for (const source of getInstrumentSources()) {
+      try {
+        const handled = await source.play(midi, { durationSec });
+        if (handled) return;
+      } catch {
+        // try next source
+      }
+    }
+    throw new Error('No instrument source could play note ' + midi);
+  }
+
+  async playInterval(rootMidi: number, targetMidi: number, mode: PlaybackMode = 'ASCENDING'): Promise<void> {
+    this.warmUp();
+    if (mode === 'SIMULTANEOUS') {
+      // Both notes ring together for the full duration.
+      await Promise.all([
+        this.playTone(rootMidi, 1.4),
+        this.playTone(targetMidi, 1.4)
+      ]);
+      return;
+    }
+    await this.playTone(rootMidi, 0.45);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await this.playTone(targetMidi, 0.6);
+  }
+
+  /**
+   * Plays a chord voicing (list of absolute MIDI notes, lowest first).
+   * SIMULTANEOUS = all notes together; ASCENDING = arpeggio, bottom to top.
+   */
+  async playVoicing(notes: number[], mode: PlaybackMode = 'ASCENDING'): Promise<void> {
+    this.warmUp();
+    if (mode === 'SIMULTANEOUS') {
+      await Promise.all(notes.map((midi) => this.playTone(midi, 1.6)));
+      return;
+    }
+    for (let i = 0; i < notes.length; i++) {
+      const isLast = i === notes.length - 1;
+      await this.playTone(notes[i], isLast ? 1.2 : 0.45);
+      if (!isLast) {
+        await new Promise((resolve) => setTimeout(resolve, 380));
+      }
+    }
+  }
+}
+
+export const audioService = new AudioService();
