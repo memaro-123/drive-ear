@@ -267,15 +267,11 @@ export function useEarTrainer() {
     setVoiceNotice('');
     setState('PLAYING_NOTES');
 
-    // Fire playback without awaiting; immediately transition to LISTENING
-    // so speech recognition starts while notes are still playing.
-    void (async () => {
-      try {
-        await playQuestion(question);
-      } catch (e) {
-        console.warn('playQuestion failed:', e);
-      }
-    })();
+    try {
+      await playQuestion(question);
+    } catch (e) {
+      console.warn('playQuestion failed:', e);
+    }
 
     // The user may have ended the session while the notes were playing.
     if (!isRunningRef.current) return;
