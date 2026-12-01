@@ -18,7 +18,11 @@ class WebSpeechRecognizer implements SpeechRecognizer {
 
   private recognition: any = null;
 
-  async start(onFinalTranscript: (text: string) => void, onError?: (error: string) => void): Promise<boolean> {
+  async start(
+    onFinalTranscript: (text: string) => void,
+    onError?: (error: string) => void,
+    onEnded?: () => void
+  ): Promise<boolean> {
     const Recognition = this.Recognition;
     if (!Recognition) return false;
 
@@ -44,6 +48,7 @@ class WebSpeechRecognizer implements SpeechRecognizer {
       });
       this.recognition.addEventListener('end', () => {
         this.recognition = null;
+        onEnded?.();
       });
 
       this.recognition.start();

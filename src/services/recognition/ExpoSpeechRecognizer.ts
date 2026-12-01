@@ -30,7 +30,11 @@ class ExpoSpeechRecognizer implements SpeechRecognizer {
     }
   }
 
-  async start(onFinalTranscript: (text: string) => void, onError?: (error: string) => void): Promise<boolean> {
+  async start(
+    onFinalTranscript: (text: string) => void,
+    onError?: (error: string) => void,
+    onEnded?: () => void
+  ): Promise<boolean> {
     if (!this.load()) return false;
 
     try {
@@ -48,6 +52,7 @@ class ExpoSpeechRecognizer implements SpeechRecognizer {
       };
       const onEnd = () => {
         this.teardownListeners();
+        onEnded?.();
       };
 
       this.nativeModule.addListener('result', onResult);

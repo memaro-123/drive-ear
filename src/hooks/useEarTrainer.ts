@@ -35,6 +35,7 @@ export function useEarTrainer() {
   const [transcribedText, setTranscribedText] = useState<string>('');
   const [score, setScore] = useState({ correct: 0, total: 0 });
   const [voiceNotice, setVoiceNotice] = useState('');
+  const [micActive, setMicActive] = useState(false);
   const [playbackMode, setPlaybackModeState] = useState<PlaybackMode>('SIMULTANEOUS');
   const [exerciseMode, setExerciseModeState] = useState<ExerciseMode>('INTERVALS');
   const defaultChordIds = ['major', 'minor', 'augmented', 'diminished'];
@@ -226,22 +227,28 @@ export function useEarTrainer() {
         : [...CHORDS, ...enabledCustom];
     }
 
-    await speechService.startListening(async (transcript) => {
-      if (answeredRef.current || !isRunningRef.current) return;
-      setTranscribedText(transcript);
+    setMicActive(false);
+    await speechService.startListening(
+      async (transcript) => {
+        if (answeredRef.current || !isRunningRef.current) return;
+        setTranscribedText(transcript);
 
-      const match = MatchingService.findMatch(transcript, candidates);
-      if (match) {
-        answeredRef.current = true;
-        await handleAnswer(match, question);
-      }
-    });
+        const match = MatchingService.findMatch(transcript, candidates);
+        if (match) {
+          answeredRef.current = true;
+          await handleAnswer(match, question);
+        }
+      },
+      () => setMicActive(false)
+    );
+    setMicActive(speechService.listening);
     setVoiceNotice(speechService.voiceAvailable ? '' : speechService.unavailableReason);
   }, [pickChordQuestion]);
 
   const handleAnswer = async (match: MatchableAnswer, question: Question) => {
     setState('PROCESSING');
     await speechService.stopListening();
+    setMicActive(false);
 
     const correctId =
       question.interval?.id ?? question.chord?.id ?? question.customChord?.id ?? '';
@@ -255,7 +262,7 @@ export function useEarTrainer() {
     if (isCorrect) {
       await speechService.speak('Correct!');
     } else {
-      await speechService.speak(`Wrong, that was ${question.answerName}`);
+      await speechService.speak(`Not quite. The answer was ${question.answerName}.`);
     }
 
     finishCycle();
@@ -293,6 +300,7 @@ export function useEarTrainer() {
   const stopSession = () => {
     isRunningRef.current = false;
     speechService.stopListening();
+    setMicActive(false);
     setState('IDLE');
     setCurrentQuestion(null);
   };
@@ -303,6 +311,7 @@ export function useEarTrainer() {
     transcribedText,
     score,
     voiceNotice,
+    micActive,
     playbackMode,
     setPlaybackMode,
     exerciseMode,

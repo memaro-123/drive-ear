@@ -14,7 +14,11 @@ export interface SpeechRecognizer {
    * false when the current runtime does not support recognition.
    * `onFinalTranscript` is only called with finalized speech.
    */
-  start(onFinalTranscript: (text: string) => void, onError?: (error: string) => void): Promise<boolean>;
+  start(
+    onFinalTranscript: (text: string) => void,
+    onError?: (error: string) => void,
+    onEnd?: () => void
+  ): Promise<boolean>;
 
   /** Stop listening (safe to call even if nothing was started). */
   stop(): void;

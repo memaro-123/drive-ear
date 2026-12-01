@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,8 @@ import {
   TouchableOpacity,
   ScrollView,
   TextInput,
+  Animated,
+  Easing,
   useWindowDimensions
 } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -74,6 +76,61 @@ const CYCLE: { key: string; label: string }[] = [
 
 const WIDE_BREAKPOINT = 880;
 
+/** Small status pill that makes it obvious whether the mic is actually live. */
+const ListeningBadge: React.FC<{ active: boolean; voiceOff: boolean }> = ({ active, voiceOff }) => {
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!active) {
+      pulse.stopAnimation();
+      pulse.setValue(0);
+      return;
+    }
+
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 1000,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: false
+        }),
+        Animated.timing(pulse, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: false
+        })
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, pulse]);
+
+  const label = active ? 'Mic live' : voiceOff ? 'Voice off' : 'Mic off';
+
+  return (
+    <View style={styles.micBadge} accessibilityLabel={label} accessibilityLiveRegion="polite">
+      <View style={styles.micDotWrap}>
+        {active && (
+          <Animated.View
+            style={[
+              styles.micHalo,
+              {
+                opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }),
+                transform: [
+                  { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) }
+                ]
+              }
+            ]}
+          />
+        )}
+        <View style={[styles.micDot, active && styles.micDotLive]} />
+      </View>
+      <Text style={[styles.micLabel, active && styles.micLabelLive]}>{label}</Text>
+    </View>
+  );
+};
+
 export const TrainerScreen: React.FC = () => {
   useKeepAwake();
   const {
@@ -82,6 +139,7 @@ export const TrainerScreen: React.FC = () => {
     transcribedText,
     score,
     voiceNotice,
+    micActive,
     playbackMode,
     setPlaybackMode,
     exerciseMode,
@@ -178,7 +236,15 @@ export const TrainerScreen: React.FC = () => {
   const status = (
     <View style={styles.statusBlock} accessibilityLiveRegion="polite">
       <Text style={styles.label}>Status</Text>
-      <Text style={styles.statusTitle}>{STATE_TITLE[state] ?? state}</Text>
+      <View style={styles.statusHeader}>
+        <Text style={styles.statusTitle}>{STATE_TITLE[state] ?? state}</Text>
+        {isRunning && (
+          <ListeningBadge
+            active={state === 'LISTENING' && micActive}
+            voiceOff={state === 'LISTENING' && voiceNotice !== ''}
+          />
+        )}
+      </View>
       <Text style={styles.statusHint}>{STATE_HINT[state] ?? ''}</Text>
 
       {state === 'FEEDBACK' && currentQuestion && (
@@ -543,7 +609,25 @@ const styles = StyleSheet.create({
 
   /* Status */
   statusBlock: { gap: 8 },
+  statusHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 },
   statusTitle: { fontFamily: fonts.display, color: colors.ink, fontSize: 44, lineHeight: 48, fontWeight: '800', letterSpacing: -1.5 },
+  micBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.rule,
+    backgroundColor: colors.surface
+  },
+  micDotWrap: { width: 10, height: 10, alignItems: 'center', justifyContent: 'center' },
+  micHalo: { position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accent },
+  micDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.faint },
+  micDotLive: { backgroundColor: colors.accent },
+  micLabel: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', color: colors.muted },
+  micLabelLive: { color: colors.accent },
   statusHint: { fontFamily: fonts.display, color: colors.muted, fontSize: 16, lineHeight: 24, maxWidth: 400 },
   answerBlock: { marginTop: 16, paddingLeft: 16, borderLeftWidth: 3, borderLeftColor: colors.accent, gap: 4 },
   answerText: { fontFamily: fonts.display, color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: '700' },
