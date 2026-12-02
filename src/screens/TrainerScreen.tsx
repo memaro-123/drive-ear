@@ -242,8 +242,8 @@ export const TrainerScreen: React.FC = () => {
         <Text style={styles.statusTitle}>{STATE_TITLE[state] ?? state}</Text>
         {isRunning && (
           <ListeningBadge
-            active={state === 'LISTENING' && micActive}
-            voiceOff={state === 'LISTENING' && voiceNotice !== ''}
+            active={micActive}
+            voiceOff={voiceNotice !== ''}
           />
         )}
       </View>
@@ -574,7 +574,7 @@ export const TrainerScreen: React.FC = () => {
     </View>
   );
 
-  const answers = isRunning && state === 'LISTENING' && (
+  const answers = isRunning && state !== 'SUMMARY' && (
     <View style={styles.section}>
       <View style={styles.subhead}>
         <Text style={styles.label}>{isChordDrill ? 'Pick the chord' : 'Pick the interval'}</Text>

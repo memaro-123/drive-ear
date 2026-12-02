@@ -54,7 +54,7 @@ export function useEarTrainer() {
   const [score, setScore] = useState({ correct: 0, total: 0 });
   const [results, setResults] = useState<RoundResult[]>([]);
   const [voiceNotice, setVoiceNotice] = useState('');
-  const micActive = true;
+  const [micActive, setMicActive] = useState(false);
   const [playbackMode, setPlaybackModeState] = useState<PlaybackMode>('SIMULTANEOUS');
   const [instrumentMode, setInstrumentModeState] = useState<InstrumentMode>('piano');
   const [exerciseMode, setExerciseModeState] = useState<ExerciseMode>('INTERVALS');
@@ -76,6 +76,11 @@ export function useEarTrainer() {
   const answeredRef = useRef(false);
   const resultsRef = useRef<RoundResult[]>([]);
   const lastAnswerTimeRef = useRef(0);
+  // Always-on mic: the recognizer reads the live question/candidates from refs
+  // so it can stay running across questions instead of restarting each cycle.
+  const currentQuestionRef = useRef<Question | null>(null);
+  const candidatesRef = useRef<MatchableAnswer[]>([]);
+  const startMicRef = useRef<() => void>(() => {});
 
   // Hydrate persisted custom chords once on mount.
   useEffect(() => {
@@ -215,6 +220,7 @@ export function useEarTrainer() {
     isRunningRef.current = false;
     speechService.stopListening();
     inputLevel.reset();
+    setMicActive(false);
     setState('IDLE');
     setCurrentQuestion(null);
     setScore({ correct: 0, total: 0 });
@@ -225,6 +231,7 @@ export function useEarTrainer() {
     isRunningRef.current = false;
     speechService.stopListening();
     inputLevel.reset();
+    setMicActive(false);
     setCurrentQuestion(null);
     setState('SUMMARY');
 
@@ -301,37 +308,12 @@ export function useEarTrainer() {
       if (candidates.length === 0) candidates = [...INTERVALS];
     }
 
-    // Turn mic on right before notes play so it's ready when they finish.
-    inputLevel.reset();
-    // Fire mic start in background; don't block playback on it.
-    void speechService.startListening(
-      async (transcript) => {
-        if (answeredRef.current || !isRunningRef.current) return;
+    // Keep the always-on recognizer pointed at the live question/candidates.
+    candidatesRef.current = candidates;
+    currentQuestionRef.current = question;
 
-        const command = parseVoiceCommand(transcript);
-        if (command === 'END') {
-          endSession();
-          return;
-        }
-        if (command === 'REPEAT') {
-          await playQuestion(question);
-          return;
-        }
-
-        const match = MatchingService.findMatch(transcript, candidates);
-        if (match) {
-          answeredRef.current = true;
-          await handleAnswer(match, question);
-        }
-      },
-      () => {
-        inputLevel.reset();
-      },
-      (level) => inputLevel.set(level)
-    );
-    setVoiceNotice(speechService.voiceAvailable ? '' : speechService.unavailableReason);
-
-    // Play immediately in parallel with mic startup.
+    // Play immediately. The mic is already running from startSession, so there
+    // is no per-question start/stop to race against playback.
     try {
       await playQuestion(question);
     } catch (e) {
@@ -345,7 +327,7 @@ export function useEarTrainer() {
 
   const handleAnswer = async (match: MatchableAnswer, question: Question) => {
     setState('PROCESSING');
-    await speechService.stopListening();
+    // Mic stays on across questions; just clear the live meter reading.
     inputLevel.reset();
 
     const correctId =
@@ -400,10 +382,56 @@ export function useEarTrainer() {
     await handleAnswer(answer, currentQuestion);
   }, [currentQuestion]);
 
+  // Always-on mic: started once per session and kept alive across questions.
+  // The transcript handler reads the live question/candidates from refs, and an
+  // unexpected recognizer end (e.g. silence timeout on web) restarts it while
+  // the session is still running.
+  const startMic = useCallback(() => {
+    if (!isRunningRef.current) return;
+    void speechService
+      .startListening(
+        async (transcript) => {
+          if (answeredRef.current || !isRunningRef.current) return;
+          const question = currentQuestionRef.current;
+          if (!question) return;
+
+          const command = parseVoiceCommand(transcript);
+          if (command === 'END') {
+            endSession();
+            return;
+          }
+          if (command === 'REPEAT') {
+            await playQuestion(question);
+            return;
+          }
+
+          const match = MatchingService.findMatch(transcript, candidatesRef.current);
+          if (match) {
+            answeredRef.current = true;
+            await handleAnswer(match, question);
+          }
+        },
+        () => {
+          inputLevel.reset();
+          setMicActive(false);
+          if (isRunningRef.current) startMicRef.current();
+        },
+        (level) => inputLevel.set(level)
+      )
+      .then((on) => {
+        if (!isRunningRef.current) return;
+        setMicActive(on);
+        setVoiceNotice(on ? '' : speechService.unavailableReason);
+      });
+  }, [endSession, playQuestion, handleAnswer]);
+  startMicRef.current = startMic;
+
   const startSession = async () => {
     isRunningRef.current = true;
+    answeredRef.current = false;
     void speechService.prewarm();
     void audioService.warmUp();
+    startMic();
     startNextQuestion();
   };
 
